@@ -1,0 +1,1 @@
+ALTER TABLE public.usp_version_members ADD COLUMN module text NOT NULL DEFAULT '';

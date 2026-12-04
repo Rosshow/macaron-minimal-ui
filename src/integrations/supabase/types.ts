@@ -141,6 +141,7 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          module: string
           name: string
           role: string
           version: string
@@ -149,6 +150,7 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
+          module?: string
           name: string
           role: string
           version: string
@@ -156,6 +158,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
+          module?: string
           name?: string
           role?: string
           version?: string

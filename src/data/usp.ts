@@ -20,17 +20,17 @@ export const uspRelease = [
 ];
 
 export type UspTicket = {
-  id: string; no: string; title: string; kind: "需求" | "Bug"; owner: string; progress: number;
+  id: string; no: string; title: string; kind: "需求" | "Bug"; owner: string; module: string; progress: number;
   parentId?: string; dependsOn?: string[]; relatedIds?: string[];
 };
 export const uspTickets: UspTicket[] = [
-  { id: "u1", no: "#901", title: "L-MAPF 灰度接入", kind: "需求", owner: "陈思远", progress: 60 },
-  { id: "u2", no: "#902", title: "路径冲突检测重构", kind: "需求", owner: "王一鸣", progress: 100, parentId: "u1" },
-  { id: "u3", no: "#903", title: "灰度开关配置", kind: "需求", owner: "李晓", progress: 40, parentId: "u1", dependsOn: ["u2"] },
-  { id: "u4", no: "#904", title: "窄通道会车策略优化", kind: "需求", owner: "周航", progress: 80, relatedIds: ["u1"] },
-  { id: "u5", no: "#951", title: "低电量重复下发充电任务", kind: "Bug", owner: "赵琳", progress: 100 },
-  { id: "u6", no: "#952", title: "目标点不可达仍持续运动", kind: "Bug", owner: "孙杰", progress: 50, relatedIds: ["u5"] },
-  { id: "u7", no: "#953", title: "异常提示文案缺失", kind: "Bug", owner: "孙杰", progress: 20, dependsOn: ["u6"] },
+  { id: "u1", module: "任务", no: "#901", title: "L-MAPF 灰度接入", kind: "需求", owner: "陈思远", progress: 60 },
+  { id: "u2", module: "地图", no: "#902", title: "路径冲突检测重构", kind: "需求", owner: "王一鸣", progress: 100, parentId: "u1" },
+  { id: "u3", module: "设置", no: "#903", title: "灰度开关配置", kind: "需求", owner: "李晓", progress: 40, parentId: "u1", dependsOn: ["u2"] },
+  { id: "u4", module: "编排", no: "#904", title: "窄通道会车策略优化", kind: "需求", owner: "周航", progress: 80, relatedIds: ["u1"] },
+  { id: "u5", module: "设备", no: "#951", title: "低电量重复下发充电任务", kind: "Bug", owner: "赵琳", progress: 100 },
+  { id: "u6", module: "监控", no: "#952", title: "目标点不可达仍持续运动", kind: "Bug", owner: "孙杰", progress: 50, relatedIds: ["u5"] },
+  { id: "u7", module: "PDA", no: "#953", title: "异常提示文案缺失", kind: "Bug", owner: "孙杰", progress: 20, dependsOn: ["u6"] },
 ];
 
 export const uspDocs = [
@@ -39,6 +39,7 @@ export const uspDocs = [
   { group: "Bug 记录文档", items: ["本版本 Bug 汇总", "回归测试记录"] },
 ];
 
+export const uspModules2 = ["首页","监控","任务","编排","设备","库位","地图","仿真","外设","数据","运维","设置","PDA","产品","服务器部署"] as const;
 export const uspMemberRoles = ["负责人", "产品经理", "研发", "测试"] as const;
 
 export const uspAutoTest = { passed: 312, failed: 4, skipped: 6 };

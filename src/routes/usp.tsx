@@ -10,7 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import topology from "@/assets/usp-topology.png.asset.json";
 import { listVersions } from "@/lib/usp-version";
 import {
-  uspAutoTest, uspDocs, uspMemberRoles, uspModules, uspNotices, uspRelease, uspTickets,
+  uspAutoTest, uspDocs, uspMemberRoles, uspModules, uspNotices, uspRelease, uspTickets, uspModules2,
   type UspModule, type UspTicket,
 } from "@/data/usp";
 
@@ -233,24 +233,38 @@ function ProgressCard() {
           </button>
         ))}
       </div>
-      <ul className="mt-3 space-y-2">
+      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+        <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-lilac" />父子</span>
+        <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-apricot" />前置</span>
+        <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-mint" />后置</span>
+        <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-sky" />关联</span>
+      </div>
+      <ul className="mt-2 space-y-2">
         {list.map((t) => {
-          const refs = [
-            ...(t.dependsOn ?? []).map((d) => `前置 ${byId.get(d)?.no}`),
-            ...uspTickets.filter((o) => o.dependsOn?.includes(t.id)).map((o) => `后置 ${o.no}`),
-            ...(t.relatedIds ?? []).map((r) => `关联 ${byId.get(r)?.no}`),
+          const refs: { label: string; cls: string }[] = [
+            ...(t.parentId && byId.get(t.parentId) ? [{ label: `父 ${byId.get(t.parentId)!.no}`, cls: "bg-lilac-soft text-lilac" }] : []),
+            ...(t.dependsOn ?? []).map((d) => ({ label: `← 前置 ${byId.get(d)?.no}`, cls: "bg-apricot-soft text-apricot" })),
+            ...uspTickets.filter((o) => o.dependsOn?.includes(t.id)).map((o) => ({ label: `后置 ${o.no} →`, cls: "bg-mint-soft text-mint" })),
+            ...(t.relatedIds ?? []).map((r) => ({ label: `↔ 关联 ${byId.get(r)?.no}`, cls: "bg-sky-soft text-sky" })),
           ];
+          const d = depth(t);
+          const done = t.progress >= 100;
           return (
-            <li key={t.id} style={{ paddingLeft: depth(t) * 24 }}>
-              <div className="rounded-xl border border-border/70 bg-card p-3">
-                {refs.length > 0 && <div className="mb-1 text-center text-[11px] text-blue-2">{refs.join(" · ")}</div>}
-                <div className="flex items-center justify-between gap-2 text-[12.5px]">
+            <li key={t.id} style={{ paddingLeft: d * 24 }} className="relative">
+              {d > 0 && <span aria-hidden className="absolute top-0 bottom-0 w-0.5 rounded bg-lilac/50" style={{ left: d * 24 - 12 }} />}
+              <div className={`rounded-xl border border-l-4 bg-card p-3 shadow-xs ${t.kind === "Bug" ? "border-rose/50 border-l-rose" : "border-blue-2/40 border-l-blue-2"}`}>
+                {refs.length > 0 && (
+                  <div className="mb-1.5 flex flex-wrap justify-center gap-1">
+                    {refs.map((r) => <span key={r.label} className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${r.cls}`}>{r.label}</span>)}
+                  </div>
+                )}
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-[12.5px]">
                   <span className="min-w-0 font-semibold"><span className="text-blue-2">{t.no}</span> {t.title}</span>
-                  <span className="shrink-0 text-[11px] text-muted-foreground">{t.owner}</span>
+                  <span className="shrink-0 text-[11px] text-muted-foreground"><span className="mr-1 rounded bg-secondary px-1.5 py-0.5 text-[10.5px] text-foreground">{t.module}</span>{t.owner}</span>
                 </div>
                 <div className="mt-2 flex items-center gap-2">
                   <Progress value={t.progress} className="h-1.5 flex-1" />
-                  <span className="w-9 text-right text-[11px] tabular-nums">{t.progress}%</span>
+                  <span className={`w-9 text-right text-[11px] tabular-nums ${done ? "font-semibold text-mint" : ""}`}>{t.progress}%</span>
                 </div>
               </div>
             </li>
@@ -263,14 +277,15 @@ function ProgressCard() {
 
 function MembersCard({ version }: { version: string }) {
   const qc = useQueryClient();
-  const members = useVersionRows<{ id: string; role: string; name: string }>("usp_version_members", version);
+  const members = useVersionRows<{ id: string; role: string; name: string; module: string }>("usp_version_members", version);
   const [editing, setEditing] = useState(false);
   const [role, setRole] = useState<string>(uspMemberRoles[0]);
   const [name, setName] = useState("");
+  const [module, setModule] = useState<string>(uspModules2[0]);
   const refresh = () => qc.invalidateQueries({ queryKey: ["usp_version_members", version] });
   const add = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.from("usp_version_members").insert({ version, role, name: name.trim() });
+      const { error } = await supabase.from("usp_version_members").insert({ version, role, name: name.trim(), module });
       if (error) throw error;
     },
     onSuccess: () => { setName(""); refresh(); },
@@ -297,6 +312,7 @@ function MembersCard({ version }: { version: string }) {
                 {people.length === 0 && <span className="text-muted-foreground">未配置</span>}
                 {people.map((p) => (
                   <span key={p.id} className="inline-flex items-center gap-1 rounded-full bg-blue-soft px-2 py-0.5 text-blue-2">
+                    {p.module && <span className="rounded bg-card px-1 text-[10.5px] text-muted-foreground">{p.module}</span>}
                     {p.name}
                     {editing && <button aria-label={`移除${p.name}`} onClick={() => remove.mutate(p.id)}>×</button>}
                   </span>
@@ -307,9 +323,12 @@ function MembersCard({ version }: { version: string }) {
         })}
       </div>
       {editing && (
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
           <select aria-label="角色" value={role} onChange={(e) => setRole(e.target.value)} className="h-9 rounded-lg border border-border bg-card px-2 text-[12.5px]">
             {uspMemberRoles.map((r) => <option key={r}>{r}</option>)}
+          </select>
+          <select aria-label="开发模块" value={module} onChange={(e) => setModule(e.target.value)} className="h-9 rounded-lg border border-border bg-card px-2 text-[12.5px]">
+            {uspModules2.map((m) => <option key={m}>{m}</option>)}
           </select>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="姓名" className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-2 text-[12.5px]" />
           <Button size="sm" disabled={!name.trim() || add.isPending} onClick={() => add.mutate()}>添加</Button>
