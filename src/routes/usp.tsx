@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, GitBranch, Minus, Pencil, Plus, RotateCcw, Sparkles } from "lucide-react";
+import { ChevronDown, ChevronUp, FileText, GitBranch, Minus, Pencil, Plus, RotateCcw, Sparkles } from "lucide-react";
 import { PageShell } from "@/components/Shell";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -184,6 +184,8 @@ type UspVersionBranch = {
   project_name: string;
 };
 
+const BRANCHES_COLLAPSE_KEY = "usp:branches-collapsed";
+
 const branchProjects = [
   ...projects,
   ...(projects.some((p) => p.code === projectDetail.code) ? [] : [{ name: projectDetail.name, code: projectDetail.code }]),
@@ -195,6 +197,25 @@ function VersionBranches({ version }: { version: string }) {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [projectCode, setProjectCode] = useState("");
+  const [collapsed, setCollapsed] = useState(true);
+
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(BRANCHES_COLLAPSE_KEY);
+      if (stored !== null) setCollapsed(stored === "1");
+    } catch {
+      /* 读不到本地记录时保持默认折叠 */
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(BRANCHES_COLLAPSE_KEY, collapsed ? "1" : "0");
+    } catch {
+      /* 本地存储不可用时只影响下次打开的默认状态 */
+    }
+  }, [collapsed]);
+
   const branches = useQuery({
     queryKey: ["usp_version_branches", version],
     queryFn: async () => {
@@ -209,6 +230,7 @@ function VersionBranches({ version }: { version: string }) {
     },
   });
   const selected = (branches.data ?? []).find((branch) => branch.id === branchId);
+  const count = (branches.data ?? []).length;
   const create = useMutation({
     mutationFn: async () => {
       const project = branchProjects.find((item) => item.code === projectCode);
@@ -238,12 +260,40 @@ function VersionBranches({ version }: { version: string }) {
   return (
     <Card
       title="版本定制分支"
-      action={!adding && (
-        <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => { setAdding(true); create.reset(); }}>
-          <Plus className="size-3.5" />新增分支
-        </Button>
-      )}
+      action={
+        <div className="flex items-center gap-1">
+          {!adding && (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="gap-1.5"
+              onClick={() => { setCollapsed(false); setAdding(true); create.reset(); }}
+            >
+              <Plus className="size-3.5" />新增分支
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            className="size-8 px-0"
+            onClick={() => setCollapsed((v) => !v)}
+            aria-label={collapsed ? "展开版本定制分支" : "折叠版本定制分支"}
+            aria-expanded={!collapsed}
+          >
+            {collapsed ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}
+          </Button>
+        </div>
+      }
     >
+      {collapsed ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+          <span className="text-muted-foreground">固定版本 <span className="font-semibold text-foreground">v{version}</span></span>
+          <span className="text-muted-foreground">
+            {count > 0 ? `定制分支 ${count}` : "暂无定制分支"} · 当前 {selected ? selected.name : "base（公共版本）"}
+          </span>
+        </div>
+      ) : (
+        <>
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
         <span className="text-muted-foreground">固定版本 <span className="font-semibold text-foreground">v{version}</span></span>
         <span className="rounded-full bg-secondary px-2 py-0.5 text-muted-foreground">不合入 base</span>
@@ -313,6 +363,8 @@ function VersionBranches({ version }: { version: string }) {
       <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
         分支只记录定制名称和项目归属；Release、版本 tip、工单、文档和人员仍显示该固定版本的公共内容。
       </p>
+        </>
+      )}
     </Card>
   );
 }
