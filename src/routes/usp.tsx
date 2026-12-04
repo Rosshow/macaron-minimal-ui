@@ -188,6 +188,32 @@ function useVersionRows<T>(table: "usp_version_notes" | "usp_version_members", v
 function ReleaseCard({ version }: { version: string }) {
   const qc = useQueryClient();
   const notes = useVersionRows<{ id: string; content: string; author: string; module: string }>("usp_version_notes", version);
+  const release = useQuery({
+    queryKey: ["usp_version_release", version],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("usp_version_release").select("*").eq("version", version).maybeSingle();
+      if (error) throw error;
+      return data as { content: string } | null;
+    },
+  });
+  const saved = release.data?.content ?? null;
+  const lines = (saved ?? uspRelease.join("\n")).split("\n").map((s) => s.trim()).filter(Boolean);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const save = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.from("usp_version_release").upsert(
+        { version, content: draft.trim(), updated_at: new Date().toISOString() },
+        { onConflict: "version" },
+      );
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      setEditing(false);
+      qc.invalidateQueries({ queryKey: ["usp_version_release", version] });
+    },
+  });
+  const startEdit = () => { setDraft((saved ?? uspRelease.join("\n")).trim()); setEditing(true); save.reset(); };
   const [text, setText] = useState("");
   const [author, setAuthor] = useState("");
   const [tipModule, setTipModule] = useState<string>(uspModules2[0]);
@@ -202,8 +228,40 @@ function ReleaseCard({ version }: { version: string }) {
     <Card title="Release 与版本 tip">
       <div className="grid gap-3 md:grid-cols-2">
         <div className="rounded-xl border border-border/70 p-3">
-          <div className="flex items-center gap-1.5 text-[12px] font-semibold"><Sparkles className="size-3.5 text-blue-2" />Release 说明<span className="rounded bg-blue-soft px-1.5 text-[10.5px] text-blue-2">AI 生成</span></div>
-          <ul className="mt-2 list-disc space-y-1 pl-4 text-[12px] leading-5">{uspRelease.map((r) => <li key={r}>{r}</li>)}</ul>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[12px] font-semibold">
+              <Sparkles className="size-3.5 text-blue-2" />Release 说明
+              {!release.isPending && (
+                <span className={`rounded px-1.5 text-[10.5px] ${saved === null ? "bg-blue-soft text-blue-2" : "bg-secondary text-muted-foreground"}`}>{saved === null ? "AI 生成" : "已编辑"}</span>
+              )}
+            </div>
+            {!editing && (
+              <Button size="sm" variant="ghost" className="h-7 gap-1 px-2 text-[12px]" onClick={startEdit}>
+                <Pencil className="size-3.5" />编辑
+              </Button>
+            )}
+          </div>
+          {editing ? (
+            <div className="mt-2">
+              <textarea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                rows={6}
+                placeholder="每行一条 Release 说明…"
+                className="w-full rounded-lg border border-border bg-card p-2 text-[12.5px] leading-5 outline-none focus:border-primary"
+              />
+              {save.isError && <div className="mt-1 text-[11px] text-rose">保存失败，请重试</div>}
+              <div className="mt-2 flex justify-end gap-2">
+                <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>取消</Button>
+                <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>保存</Button>
+              </div>
+            </div>
+          ) : (
+            <ul className="mt-2 list-disc space-y-1 pl-4 text-[12px] leading-5">
+              {lines.map((r, i) => <li key={`${i}-${r}`}>{r}</li>)}
+              {lines.length === 0 && <li className="list-none text-muted-foreground">暂无 Release 说明</li>}
+            </ul>
+          )}
         </div>
         <div className="rounded-xl border border-border/70 p-3">
           <div className="text-[12px] font-semibold">版本 tip</div>

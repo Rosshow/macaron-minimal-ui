@@ -193,6 +193,28 @@ export type Database = {
         }
         Relationships: []
       }
+      usp_version_release: {
+        Row: {
+          content: string
+          id: string
+          updated_at: string
+          version: string
+        }
+        ComputedFields: never
+        Insert: {
+          content?: string
+          id?: string
+          updated_at?: string
+          version: string
+        }
+        Update: {
+          content?: string
+          id?: string
+          updated_at?: string
+          version?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
