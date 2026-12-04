@@ -187,31 +187,45 @@ function useVersionRows<T>(table: "usp_version_notes" | "usp_version_members", v
 
 function ReleaseCard({ version }: { version: string }) {
   const qc = useQueryClient();
-  const notes = useVersionRows<{ id: string; content: string }>("usp_version_notes", version);
+  const notes = useVersionRows<{ id: string; content: string; author: string; module: string }>("usp_version_notes", version);
   const [text, setText] = useState("");
+  const [author, setAuthor] = useState("");
+  const [tipModule, setTipModule] = useState<string>(uspModules2[0]);
   const add = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.from("usp_version_notes").insert({ version, content: text.trim() });
+      const { error } = await supabase.from("usp_version_notes").insert({ version, content: text.trim(), author: author.trim(), module: tipModule });
       if (error) throw error;
     },
     onSuccess: () => { setText(""); qc.invalidateQueries({ queryKey: ["usp_version_notes", version] }); },
   });
   return (
-    <Card title="Release 与研发注意点">
+    <Card title="Release 与版本 tip">
       <div className="grid gap-3 md:grid-cols-2">
         <div className="rounded-xl border border-border/70 p-3">
           <div className="flex items-center gap-1.5 text-[12px] font-semibold"><Sparkles className="size-3.5 text-blue-2" />Release 说明<span className="rounded bg-blue-soft px-1.5 text-[10.5px] text-blue-2">AI 生成</span></div>
           <ul className="mt-2 list-disc space-y-1 pl-4 text-[12px] leading-5">{uspRelease.map((r) => <li key={r}>{r}</li>)}</ul>
         </div>
         <div className="rounded-xl border border-border/70 p-3">
-          <div className="text-[12px] font-semibold">研发补充注意点</div>
+          <div className="text-[12px] font-semibold">版本 tip</div>
           <ul className="mt-2 space-y-1.5 text-[12px] leading-5">
-            {(notes.data ?? []).map((n) => <li key={n.id} className="rounded-lg bg-secondary/60 px-2 py-1.5">{n.content}</li>)}
-            {notes.data?.length === 0 && <li className="text-muted-foreground">暂无注意点</li>}
+            {(notes.data ?? []).map((n) => <li key={n.id} className="rounded-lg bg-secondary/60 px-2 py-1.5">
+                <div>{n.content}</div>
+                <div className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground">
+                  {n.module && <span className="rounded bg-card px-1.5 py-0.5 text-[10.5px] text-foreground">{n.module}</span>}
+                  <span>{n.author || "未署名"}</span>
+                </div>
+              </li>)}
+            {notes.data?.length === 0 && <li className="text-muted-foreground">暂无 tip</li>}
           </ul>
           <div className="mt-2 flex gap-2">
-            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="补充注意点…" className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-2 text-[12.5px]" />
-            <Button size="sm" disabled={!text.trim() || add.isPending} onClick={() => add.mutate()}>添加</Button>
+            <select aria-label="负责模块" value={tipModule} onChange={(e) => setTipModule(e.target.value)} className="h-9 rounded-lg border border-border bg-card px-2 text-[12.5px]">
+              {uspModules2.map((m) => <option key={m}>{m}</option>)}
+            </select>
+            <input value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="发送人" className="h-9 w-20 min-w-0 rounded-lg border border-border bg-card px-2 text-[12.5px]" />
+          </div>
+          <div className="mt-2 flex gap-2">
+            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="写一条版本 tip…" className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-2 text-[12.5px]" />
+            <Button size="sm" disabled={!text.trim() || !author.trim() || add.isPending} onClick={() => add.mutate()}>添加</Button>
           </div>
         </div>
       </div>

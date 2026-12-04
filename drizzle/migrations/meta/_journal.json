@@ -29,6 +29,13 @@
       "when": 1796364430154,
       "tag": "0003_usp_members_module",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796365044713,
+      "tag": "0004_usp_notes_module",
+      "breakpoints": true
     }
   ]
 }

@@ -171,6 +171,7 @@ export type Database = {
           content: string
           created_at: string
           id: string
+          module: string
           version: string
         }
         ComputedFields: never
@@ -179,6 +180,7 @@ export type Database = {
           content?: string
           created_at?: string
           id?: string
+          module?: string
           version: string
         }
         Update: {
@@ -186,6 +188,7 @@ export type Database = {
           content?: string
           created_at?: string
           id?: string
+          module?: string
           version?: string
         }
         Relationships: []
