@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronRight, RefreshCw, FolderKanban, Database, FileBarChart, MoreHorizontal, Bell, LayoutGrid } from "lucide-react";
+import { ChevronRight, RefreshCw, FolderKanban, Database, FileBarChart, MoreHorizontal, Cpu, Bell, LayoutGrid } from "lucide-react";
 import { PageShell } from "@/components/Shell";
 import { Donut, Stat, Avatar, Legend } from "@/components/Bits";
 import { MonthBars } from "@/components/MonthBars";
@@ -150,6 +150,7 @@ function Admin() {
           { label: "项目管理", icon: FolderKanban, to: "/projects/auth/$id", params: { id: projects[0]?.code ?? "" }, tone: "blue-1" },
           { label: "数据管理", icon: Database, to: "/data", tone: "blue-2" },
           { label: "日报周报", icon: FileBarChart, to: "/reports", tone: "blue-3" },
+          { label: "USP 产品", icon: Cpu, to: "/usp", tone: "blue-1" },
           { label: "其他", icon: MoreHorizontal, to: "/other", tone: "blue-4" },
         ].map(({ label, icon: Icon, to, params, tone }) => (
           <Link key={label} to={to} params={params as never} className="surface-card flex flex-col items-center gap-2 py-4">

@@ -22,6 +22,7 @@ import { Route as RolesRouteImport } from './routes/roles'
 import { Route as TasksRouteImport } from './routes/tasks'
 import { Route as UserTransferRouteImport } from './routes/user-transfer'
 import { Route as UsersRouteImport } from './routes/users'
+import { Route as UspRouteImport } from './routes/usp'
 import { Route as HistoryIdRouteImport } from './routes/history_.$id'
 import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as ProjectsIdRouteImport } from './routes/projects.$id'
@@ -95,6 +96,11 @@ const UsersRoute = UsersRouteImport.update({
   path: '/users',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UspRoute = UspRouteImport.update({
+  id: '/usp',
+  path: '/usp',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const HistoryIdRoute = HistoryIdRouteImport.update({
   id: '/history_/$id',
   path: '/history/$id',
@@ -145,6 +151,7 @@ export interface FileRoutesByFullPath {
   '/tasks': typeof TasksRoute
   '/user-transfer': typeof UserTransferRoute
   '/users': typeof UsersRoute
+  '/usp': typeof UspRoute
   '/history/$id': typeof HistoryIdRoute
   '/projects/$id': typeof ProjectsIdRoute
   '/tickets/$id': typeof TicketsIdRoute
@@ -167,6 +174,7 @@ export interface FileRoutesByTo {
   '/tasks': typeof TasksRoute
   '/user-transfer': typeof UserTransferRoute
   '/users': typeof UsersRoute
+  '/usp': typeof UspRoute
   '/history/$id': typeof HistoryIdRoute
   '/projects/$id': typeof ProjectsIdRoute
   '/tickets/$id': typeof TicketsIdRoute
@@ -190,6 +198,7 @@ export interface FileRoutesById {
   '/tasks': typeof TasksRoute
   '/user-transfer': typeof UserTransferRoute
   '/users': typeof UsersRoute
+  '/usp': typeof UspRoute
   '/history_/$id': typeof HistoryIdRoute
   '/projects/$id': typeof ProjectsIdRoute
   '/tickets/$id': typeof TicketsIdRoute
@@ -214,6 +223,7 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/user-transfer'
     | '/users'
+    | '/usp'
     | '/history/$id'
     | '/projects/$id'
     | '/tickets/$id'
@@ -236,6 +246,7 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/user-transfer'
     | '/users'
+    | '/usp'
     | '/history/$id'
     | '/projects/$id'
     | '/tickets/$id'
@@ -258,6 +269,7 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/user-transfer'
     | '/users'
+    | '/usp'
     | '/history_/$id'
     | '/projects/$id'
     | '/tickets/$id'
@@ -281,6 +293,7 @@ export interface RootRouteChildren {
   TasksRoute: typeof TasksRoute
   UserTransferRoute: typeof UserTransferRoute
   UsersRoute: typeof UsersRoute
+  UspRoute: typeof UspRoute
   HistoryIdRoute: typeof HistoryIdRoute
   ProjectsIdRoute: typeof ProjectsIdRoute
   TicketsIdRoute: typeof TicketsIdRoute
@@ -383,6 +396,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UsersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/usp': {
+      id: '/usp'
+      path: '/usp'
+      fullPath: '/usp'
+      preLoaderRoute: typeof UspRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/history_/$id': {
       id: '/history_/$id'
       path: '/history/$id'
@@ -449,6 +469,7 @@ const rootRouteChildren: RootRouteChildren = {
   TasksRoute: TasksRoute,
   UserTransferRoute: UserTransferRoute,
   UsersRoute: UsersRoute,
+  UspRoute: UspRoute,
   HistoryIdRoute: HistoryIdRoute,
   ProjectsIdRoute: ProjectsIdRoute,
   TicketsIdRoute: TicketsIdRoute,

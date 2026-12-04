@@ -161,7 +161,7 @@ export const updateProjectNode = createServerFn({ method: "POST" })
     const updates: Database["public"]["Tables"]["project_nodes"]["Update"] = {};
     if (data.title !== undefined) updates.title = data.title;
     if (data.contentType !== undefined) updates.content_type = data.contentType;
-    if (data.value !== undefined) updates.value = data.value as Json;
+    if (data.value !== undefined) updates.value = (data.value ?? {}) as NonNullable<Json>;
     if (data.parentId !== undefined) updates.parent_id = data.parentId;
     if (data.sortOrder !== undefined) updates.sort_order = data.sortOrder;
     const { data: row, error } = await client

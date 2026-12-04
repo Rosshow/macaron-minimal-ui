@@ -137,6 +137,56 @@ export type Database = {
           },
         ]
       }
+      usp_version_members: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          role: string
+          version: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          role: string
+          version: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          role?: string
+          version?: string
+        }
+        Relationships: []
+      }
+      usp_version_notes: {
+        Row: {
+          author: string
+          content: string
+          created_at: string
+          id: string
+          version: string
+        }
+        ComputedFields: never
+        Insert: {
+          author?: string
+          content?: string
+          created_at?: string
+          id?: string
+          version: string
+        }
+        Update: {
+          author?: string
+          content?: string
+          created_at?: string
+          id?: string
+          version?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

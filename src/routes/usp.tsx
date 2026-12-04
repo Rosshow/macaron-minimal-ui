@@ -1,0 +1,308 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FileText, Minus, Pencil, Plus, RotateCcw, Sparkles } from "lucide-react";
+import { PageShell } from "@/components/Shell";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { supabase } from "@/integrations/supabase/client";
+import topology from "@/assets/usp-topology.png.asset.json";
+import { listVersions } from "@/lib/usp-version";
+import {
+  uspAutoTest, uspDocs, uspMemberRoles, uspModules, uspNotices, uspRelease, uspTickets,
+  type UspModule, type UspTicket,
+} from "@/data/usp";
+
+export const Route = createFileRoute("/usp")({
+  head: () => ({
+    meta: [
+      { title: "USP 调度产品 · 摇人吧" },
+      { name: "description", content: "USP 调度产品功能拓扑、版本发布、开发进度、文档与自动化测试通知。" },
+      { property: "og:title", content: "USP 调度产品 · 摇人吧" },
+      { property: "og:description", content: "USP 调度产品功能拓扑、版本发布、开发进度、文档与自动化测试通知。" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: UspPage,
+});
+
+function Card({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="surface-card overflow-hidden p-4">
+      <div className="flex items-center justify-between gap-3 border-b border-border/70 pb-2.5">
+        <h2 className="text-[14px] font-semibold">{title}</h2>
+        {action}
+      </div>
+      <div className="mt-3">{children}</div>
+    </section>
+  );
+}
+
+function UspPage() {
+  const versions = useMemo(() => listVersions(new Date()), []);
+  const current = versions.find((v) => v.status === "当前")?.version ?? versions[0]?.version ?? "0.0.0";
+  const [version, setVersion] = useState(current);
+  const status = versions.find((v) => v.version === version)?.status;
+
+  return (
+    <PageShell title="USP 调度产品" back>
+      <div className="space-y-3">
+        <TopologyCard />
+        <section className="surface-card flex items-center justify-between gap-3 p-4">
+          <div>
+            <div className="text-[11px] text-muted-foreground">当前查看版本</div>
+            <div className="text-[18px] font-bold tabular-nums">v{version}</div>
+          </div>
+          <div className="flex items-center gap-2">
+            {status && (
+              <span className="rounded-full bg-blue-soft px-2 py-0.5 text-[11px] font-semibold text-blue-2">{status}</span>
+            )}
+            <select
+              aria-label="选择版本"
+              value={version}
+              onChange={(e) => setVersion(e.target.value)}
+              className="h-9 rounded-lg border border-border bg-card px-2 text-[12.5px]"
+            >
+              {versions.map((v) => (
+                <option key={v.version} value={v.version}>
+                  v{v.version}{v.status !== "历史" ? `（${v.status}）` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+        </section>
+        <ReleaseCard version={version} />
+        <ProgressCard />
+        <Card title="版本文档">
+          <div className="space-y-3">
+            {uspDocs.map((g) => (
+              <div key={g.group}>
+                <div className="text-[12px] font-semibold">{g.group}</div>
+                <div className="mt-1.5 space-y-1.5">
+                  {g.items.map((d) => (
+                    <div key={d} className="flex items-center gap-2 rounded-lg bg-secondary/60 px-3 py-2 text-[12.5px]">
+                      <FileText className="size-3.5 text-blue-2" />{d}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+        <MembersCard version={version} />
+        <Card title="自动化测试与通知">
+          <div className="grid grid-cols-3 gap-2">
+            {([["通过", uspAutoTest.passed], ["失败", uspAutoTest.failed], ["跳过", uspAutoTest.skipped]] as const).map(([l, n]) => (
+              <div key={l} className="rounded-lg bg-secondary/60 px-2 py-2 text-center">
+                <div className="text-[15px] font-bold tabular-nums">{n}</div>
+                <div className="text-[10.5px] text-muted-foreground">AI 测试{l}</div>
+              </div>
+            ))}
+          </div>
+          <ul className="mt-3 space-y-2">
+            {uspNotices.map((n, i) => (
+              <li key={i} className="flex items-start gap-2 rounded-xl border border-border/70 p-2.5 text-[12px]">
+                <span className="shrink-0 rounded-md bg-blue-soft px-1.5 py-0.5 text-[11px] font-semibold text-blue-2">{n.kind}</span>
+                <div className="min-w-0 flex-1">
+                  <div>{n.text}</div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">{n.time} · {n.status}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+    </PageShell>
+  );
+}
+
+function TopologyCard() {
+  const [zoom, setZoom] = useState(1);
+  const [mod, setMod] = useState<UspModule | null>(null);
+  return (
+    <Card
+      title="功能拓扑图"
+      action={
+        <div className="flex items-center gap-1">
+          <Button size="icon" variant="secondary" className="size-7" aria-label="缩小" onClick={() => setZoom((z) => Math.max(0.5, z - 0.1))}><Minus className="size-3.5" /></Button>
+          <span className="w-10 text-center text-[11px] tabular-nums">{Math.round(zoom * 100)}%</span>
+          <Button size="icon" variant="secondary" className="size-7" aria-label="放大" onClick={() => setZoom((z) => Math.min(2, z + 0.1))}><Plus className="size-3.5" /></Button>
+          <Button size="icon" variant="secondary" className="size-7" aria-label="复位" onClick={() => setZoom(1)}><RotateCcw className="size-3.5" /></Button>
+        </div>
+      }
+    >
+      <div className="overflow-auto rounded-xl border border-border/70 bg-secondary/40">
+        <img src={topology.url} alt="USP 功能拓扑图" style={{ width: `${zoom * 100}%`, maxWidth: "none" }} />
+      </div>
+      <div className="mt-3 text-[11px] text-muted-foreground">点击模块查看功能描述</div>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {uspModules.map((m) => (
+          <button key={m.name} onClick={() => setMod(m)} className="rounded-lg border border-blue-2/40 bg-card px-2 py-1 text-[11.5px] text-blue-2">
+            {m.name}
+          </button>
+        ))}
+      </div>
+      <Sheet open={!!mod} onOpenChange={(o) => !o && setMod(null)}>
+        <SheetContent side="bottom" className="rounded-t-2xl">
+          <SheetHeader><SheetTitle>{mod?.name}</SheetTitle></SheetHeader>
+          <div className="space-y-2 px-4 pb-6 text-[13px]">
+            <div className="text-muted-foreground">所属分组：{mod?.group} · 版本 {mod?.version}</div>
+            <p className="leading-6">{mod?.desc}</p>
+          </div>
+        </SheetContent>
+      </Sheet>
+    </Card>
+  );
+}
+
+function useVersionRows<T>(table: "usp_version_notes" | "usp_version_members", version: string) {
+  return useQuery({
+    queryKey: [table, version],
+    queryFn: async () => {
+      const { data, error } = await supabase.from(table).select("*").eq("version", version).order("created_at").limit(200);
+      if (error) throw error;
+      return data as T[];
+    },
+  });
+}
+
+function ReleaseCard({ version }: { version: string }) {
+  const qc = useQueryClient();
+  const notes = useVersionRows<{ id: string; content: string }>("usp_version_notes", version);
+  const [text, setText] = useState("");
+  const add = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.from("usp_version_notes").insert({ version, content: text.trim() });
+      if (error) throw error;
+    },
+    onSuccess: () => { setText(""); qc.invalidateQueries({ queryKey: ["usp_version_notes", version] }); },
+  });
+  return (
+    <Card title="Release 与研发注意点">
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="rounded-xl border border-border/70 p-3">
+          <div className="flex items-center gap-1.5 text-[12px] font-semibold"><Sparkles className="size-3.5 text-blue-2" />Release 说明<span className="rounded bg-blue-soft px-1.5 text-[10.5px] text-blue-2">AI 生成</span></div>
+          <ul className="mt-2 list-disc space-y-1 pl-4 text-[12px] leading-5">{uspRelease.map((r) => <li key={r}>{r}</li>)}</ul>
+        </div>
+        <div className="rounded-xl border border-border/70 p-3">
+          <div className="text-[12px] font-semibold">研发补充注意点</div>
+          <ul className="mt-2 space-y-1.5 text-[12px] leading-5">
+            {(notes.data ?? []).map((n) => <li key={n.id} className="rounded-lg bg-secondary/60 px-2 py-1.5">{n.content}</li>)}
+            {notes.data?.length === 0 && <li className="text-muted-foreground">暂无注意点</li>}
+          </ul>
+          <div className="mt-2 flex gap-2">
+            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="补充注意点…" className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-2 text-[12.5px]" />
+            <Button size="sm" disabled={!text.trim() || add.isPending} onClick={() => add.mutate()}>添加</Button>
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function ProgressCard() {
+  const [kind, setKind] = useState<UspTicket["kind"]>("需求");
+  const total = Math.round(uspTickets.reduce((s, t) => s + t.progress, 0) / uspTickets.length);
+  const list = uspTickets.filter((t) => t.kind === kind);
+  const byId = new Map(uspTickets.map((t) => [t.id, t]));
+  const depth = (t: UspTicket): number => (t.parentId && byId.get(t.parentId) ? 1 + depth(byId.get(t.parentId)!) : 0);
+  return (
+    <Card title="开发进度与工单">
+      <div className="flex items-center gap-3">
+        <Progress value={total} className="h-2 flex-1" />
+        <span className="text-[13px] font-bold tabular-nums">{total}%</span>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-secondary/60 p-1">
+        {(["需求", "Bug"] as const).map((k) => (
+          <button key={k} onClick={() => setKind(k)} className={`rounded-md py-1.5 text-[12px] font-semibold ${kind === k ? "bg-card text-blue-2 shadow-sm" : "text-muted-foreground"}`}>
+            {k}单 {uspTickets.filter((t) => t.kind === k).length}
+          </button>
+        ))}
+      </div>
+      <ul className="mt-3 space-y-2">
+        {list.map((t) => {
+          const refs = [
+            ...(t.dependsOn ?? []).map((d) => `前置 ${byId.get(d)?.no}`),
+            ...uspTickets.filter((o) => o.dependsOn?.includes(t.id)).map((o) => `后置 ${o.no}`),
+            ...(t.relatedIds ?? []).map((r) => `关联 ${byId.get(r)?.no}`),
+          ];
+          return (
+            <li key={t.id} style={{ paddingLeft: depth(t) * 24 }}>
+              <div className="rounded-xl border border-border/70 bg-card p-3">
+                {refs.length > 0 && <div className="mb-1 text-center text-[11px] text-blue-2">{refs.join(" · ")}</div>}
+                <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                  <span className="min-w-0 font-semibold"><span className="text-blue-2">{t.no}</span> {t.title}</span>
+                  <span className="shrink-0 text-[11px] text-muted-foreground">{t.owner}</span>
+                </div>
+                <div className="mt-2 flex items-center gap-2">
+                  <Progress value={t.progress} className="h-1.5 flex-1" />
+                  <span className="w-9 text-right text-[11px] tabular-nums">{t.progress}%</span>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+function MembersCard({ version }: { version: string }) {
+  const qc = useQueryClient();
+  const members = useVersionRows<{ id: string; role: string; name: string }>("usp_version_members", version);
+  const [editing, setEditing] = useState(false);
+  const [role, setRole] = useState<string>(uspMemberRoles[0]);
+  const [name, setName] = useState("");
+  const refresh = () => qc.invalidateQueries({ queryKey: ["usp_version_members", version] });
+  const add = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.from("usp_version_members").insert({ version, role, name: name.trim() });
+      if (error) throw error;
+    },
+    onSuccess: () => { setName(""); refresh(); },
+  });
+  const remove = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("usp_version_members").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: refresh,
+  });
+  return (
+    <Card
+      title="版本参与人员"
+      action={<Button size="sm" variant="secondary" className="gap-1.5" onClick={() => setEditing((e) => !e)}><Pencil className="size-3.5" />{editing ? "完成" : "编辑"}</Button>}
+    >
+      <div className="space-y-2">
+        {uspMemberRoles.map((r) => {
+          const people = (members.data ?? []).filter((m) => m.role === r);
+          return (
+            <div key={r} className="flex items-start gap-3 text-[12.5px]">
+              <span className="w-16 shrink-0 text-muted-foreground">{r}</span>
+              <div className="flex flex-wrap gap-1.5">
+                {people.length === 0 && <span className="text-muted-foreground">未配置</span>}
+                {people.map((p) => (
+                  <span key={p.id} className="inline-flex items-center gap-1 rounded-full bg-blue-soft px-2 py-0.5 text-blue-2">
+                    {p.name}
+                    {editing && <button aria-label={`移除${p.name}`} onClick={() => remove.mutate(p.id)}>×</button>}
+                  </span>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {editing && (
+        <div className="mt-3 flex gap-2">
+          <select aria-label="角色" value={role} onChange={(e) => setRole(e.target.value)} className="h-9 rounded-lg border border-border bg-card px-2 text-[12.5px]">
+            {uspMemberRoles.map((r) => <option key={r}>{r}</option>)}
+          </select>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="姓名" className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-2 text-[12.5px]" />
+          <Button size="sm" disabled={!name.trim() || add.isPending} onClick={() => add.mutate()}>添加</Button>
+        </div>
+      )}
+    </Card>
+  );
+}
