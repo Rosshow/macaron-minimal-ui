@@ -15,6 +15,7 @@ import { Route as AssignRolesRouteImport } from './routes/assign-roles'
 import { Route as DataRouteImport } from './routes/data'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as OrgStructureRouteImport } from './routes/org-structure'
+import { Route as OrsRouteImport } from './routes/ors'
 import { Route as OtherRouteImport } from './routes/other'
 import { Route as PermissionsRouteImport } from './routes/permissions'
 import { Route as ReportsRouteImport } from './routes/reports'
@@ -59,6 +60,11 @@ const HistoryRoute = HistoryRouteImport.update({
 const OrgStructureRoute = OrgStructureRouteImport.update({
   id: '/org-structure',
   path: '/org-structure',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrsRoute = OrsRouteImport.update({
+  id: '/ors',
+  path: '/ors',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OtherRoute = OtherRouteImport.update({
@@ -144,6 +150,7 @@ export interface FileRoutesByFullPath {
   '/data': typeof DataRoute
   '/history': typeof HistoryRoute
   '/org-structure': typeof OrgStructureRoute
+  '/ors': typeof OrsRoute
   '/other': typeof OtherRoute
   '/permissions': typeof PermissionsRoute
   '/reports': typeof ReportsRoute
@@ -167,6 +174,7 @@ export interface FileRoutesByTo {
   '/data': typeof DataRoute
   '/history': typeof HistoryRoute
   '/org-structure': typeof OrgStructureRoute
+  '/ors': typeof OrsRoute
   '/other': typeof OtherRoute
   '/permissions': typeof PermissionsRoute
   '/reports': typeof ReportsRoute
@@ -191,6 +199,7 @@ export interface FileRoutesById {
   '/data': typeof DataRoute
   '/history': typeof HistoryRoute
   '/org-structure': typeof OrgStructureRoute
+  '/ors': typeof OrsRoute
   '/other': typeof OtherRoute
   '/permissions': typeof PermissionsRoute
   '/reports': typeof ReportsRoute
@@ -216,6 +225,7 @@ export interface FileRouteTypes {
     | '/data'
     | '/history'
     | '/org-structure'
+    | '/ors'
     | '/other'
     | '/permissions'
     | '/reports'
@@ -239,6 +249,7 @@ export interface FileRouteTypes {
     | '/data'
     | '/history'
     | '/org-structure'
+    | '/ors'
     | '/other'
     | '/permissions'
     | '/reports'
@@ -262,6 +273,7 @@ export interface FileRouteTypes {
     | '/data'
     | '/history'
     | '/org-structure'
+    | '/ors'
     | '/other'
     | '/permissions'
     | '/reports'
@@ -286,6 +298,7 @@ export interface RootRouteChildren {
   DataRoute: typeof DataRoute
   HistoryRoute: typeof HistoryRoute
   OrgStructureRoute: typeof OrgStructureRoute
+  OrsRoute: typeof OrsRoute
   OtherRoute: typeof OtherRoute
   PermissionsRoute: typeof PermissionsRoute
   ReportsRoute: typeof ReportsRoute
@@ -345,6 +358,13 @@ declare module '@tanstack/react-router' {
       path: '/org-structure'
       fullPath: '/org-structure'
       preLoaderRoute: typeof OrgStructureRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ors': {
+      id: '/ors'
+      path: '/ors'
+      fullPath: '/ors'
+      preLoaderRoute: typeof OrsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/other': {
@@ -462,6 +482,7 @@ const rootRouteChildren: RootRouteChildren = {
   DataRoute: DataRoute,
   HistoryRoute: HistoryRoute,
   OrgStructureRoute: OrgStructureRoute,
+  OrsRoute: OrsRoute,
   OtherRoute: OtherRoute,
   PermissionsRoute: PermissionsRoute,
   ReportsRoute: ReportsRoute,
