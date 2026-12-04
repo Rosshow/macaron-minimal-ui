@@ -50,6 +50,13 @@
       "when": 1796365744817,
       "tag": "0006_usp_version_branches",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796366724051,
+      "tag": "0007_usp_branch_tickets_and_tip_identity",
+      "breakpoints": true
     }
   ]
 }

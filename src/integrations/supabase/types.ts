@@ -144,6 +144,7 @@ export type Database = {
           name: string
           project_code: string
           project_name: string
+          ticket_ids: string[]
           version: string
         }
         ComputedFields: never
@@ -153,6 +154,7 @@ export type Database = {
           name: string
           project_code: string
           project_name: string
+          ticket_ids?: string[]
           version: string
         }
         Update: {
@@ -161,6 +163,7 @@ export type Database = {
           name?: string
           project_code?: string
           project_name?: string
+          ticket_ids?: string[]
           version?: string
         }
         Relationships: []
@@ -196,6 +199,7 @@ export type Database = {
       usp_version_notes: {
         Row: {
           author: string
+          author_id: string | null
           content: string
           created_at: string
           id: string
@@ -205,6 +209,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           author?: string
+          author_id?: string | null
           content?: string
           created_at?: string
           id?: string
@@ -213,6 +218,7 @@ export type Database = {
         }
         Update: {
           author?: string
+          author_id?: string | null
           content?: string
           created_at?: string
           id?: string
