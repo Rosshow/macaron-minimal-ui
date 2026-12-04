@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { supabase } from "@/integrations/supabase/client";
+import { lovable } from "@/integrations/lovable";
+import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
+import { branchTickets, normalizeBranchTicketIds, tipInsertPayload, tipSenderName } from "@/lib/usp-customization";
 import topology from "@/assets/usp-topology.png.asset.json";
 import { listVersions } from "@/lib/usp-version";
 import { projectDetail, projects } from "@/data/mock";
@@ -182,6 +185,7 @@ type UspVersionBranch = {
   name: string;
   project_code: string;
   project_name: string;
+  ticket_ids: string[];
 };
 
 const BRANCHES_COLLAPSE_KEY = "usp:branches-collapsed";
@@ -191,6 +195,26 @@ const branchProjects = [
   ...(projects.some((p) => p.code === projectDetail.code) ? [] : [{ name: projectDetail.name, code: projectDetail.code }]),
 ];
 
+function TicketBindingPicker({ ids, onChange }: { ids: string[]; onChange: (ids: string[]) => void }) {
+  const [search, setSearch] = useState("");
+  const matches = branchTickets.filter((ticket) => `${ticket.no} ${ticket.title} ${ticket.project}`.toLowerCase().includes(search.toLowerCase().trim()));
+  return (
+    <fieldset className="mt-3 min-w-0">
+      <legend className="text-[12px] font-medium">绑定来源工单（{ids.length}）</legend>
+      <input aria-label="搜索来源工单" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索工单号、标题或项目" className="mt-2 h-9 w-full min-w-0 rounded-lg border border-border bg-card px-2 text-[12px]" />
+      <div className="mt-2 max-h-48 space-y-1 overflow-y-auto">
+        {matches.map((ticket) => (
+          <label key={ticket.id} className="flex cursor-pointer items-start gap-2 rounded-lg bg-secondary/40 px-2 py-2 text-[12px]">
+            <input type="checkbox" checked={ids.includes(ticket.id)} onChange={(event) => onChange(event.target.checked ? [...ids, ticket.id] : ids.filter((id) => id !== ticket.id))} className="mt-1 shrink-0 accent-primary" />
+            <span className="min-w-0 break-words"><span className="font-medium text-blue-2">{ticket.no}</span> {ticket.title}<span className="block text-[11px] text-muted-foreground">{ticket.project}</span></span>
+          </label>
+        ))}
+        {matches.length === 0 && <p className="py-2 text-[12px] text-muted-foreground">没有匹配的工单</p>}
+      </div>
+    </fieldset>
+  );
+}
+
 function VersionBranches({ version }: { version: string }) {
   const qc = useQueryClient();
   const [branchId, setBranchId] = useState("");
@@ -198,6 +222,9 @@ function VersionBranches({ version }: { version: string }) {
   const [name, setName] = useState("");
   const [projectCode, setProjectCode] = useState("");
   const [collapsed, setCollapsed] = useState(true);
+  const [ticketIds, setTicketIds] = useState<string[]>([]);
+  const [editingBindings, setEditingBindings] = useState(false);
+  const [bindingIds, setBindingIds] = useState<string[]>([]);
 
   useEffect(() => {
     try {
@@ -221,7 +248,7 @@ function VersionBranches({ version }: { version: string }) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("usp_version_branches")
-        .select("id, version, name, project_code, project_name")
+        .select("id, version, name, project_code, project_name, ticket_ids")
         .eq("version", version)
         .order("created_at")
         .limit(100);
@@ -242,6 +269,7 @@ function VersionBranches({ version }: { version: string }) {
           name: name.trim(),
           project_code: project.code,
           project_name: project.name,
+          ticket_ids: normalizeBranchTicketIds(ticketIds),
         })
         .select("id")
         .single();
@@ -252,9 +280,21 @@ function VersionBranches({ version }: { version: string }) {
       setBranchId(data.id);
       setName("");
       setProjectCode("");
+      setTicketIds([]);
       setAdding(false);
       qc.invalidateQueries({ queryKey: ["usp_version_branches", version] });
     },
+  });
+  const saveBindings = useMutation({
+    mutationFn: async () => {
+      if (!selected) throw new Error("请选择分支");
+      const { data, error } = await supabase.from("usp_version_branches")
+        .update({ ticket_ids: normalizeBranchTicketIds(bindingIds) })
+        .eq("id", selected.id).eq("version", version).select("id").single();
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => { setEditingBindings(false); qc.invalidateQueries({ queryKey: ["usp_version_branches", version] }); },
   });
 
   return (
@@ -303,7 +343,7 @@ function VersionBranches({ version }: { version: string }) {
         <select
           aria-label="选择版本分支"
           value={branchId}
-          onChange={(event) => setBranchId(event.target.value)}
+          onChange={(event) => { setBranchId(event.target.value); setEditingBindings(false); saveBindings.reset(); }}
           className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-2 text-[12.5px]"
         >
           <option value="">base（公共版本）</option>
@@ -325,6 +365,28 @@ function VersionBranches({ version }: { version: string }) {
               {selected.project_name}（{selected.project_code}）
             </Link>
           </div>
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <span className="text-muted-foreground">来源工单（{selected.ticket_ids.length}）</span>
+            {!editingBindings && <Button size="sm" variant="ghost" className="h-7 gap-1 px-2" onClick={() => { setBindingIds(selected.ticket_ids); setEditingBindings(true); saveBindings.reset(); }}><Pencil className="size-3" />绑定工单</Button>}
+          </div>
+          {editingBindings ? (
+            <>
+              <TicketBindingPicker ids={bindingIds} onChange={setBindingIds} />
+              {saveBindings.isError && <p className="mt-2 text-[11px] text-rose">保存失败，请重试</p>}
+              <div className="mt-2 flex justify-end gap-2">
+                <Button size="sm" variant="ghost" onClick={() => setEditingBindings(false)}>取消</Button>
+                <Button size="sm" disabled={saveBindings.isPending} onClick={() => saveBindings.mutate()}>保存绑定</Button>
+              </div>
+            </>
+          ) : (
+            <div className="mt-1 space-y-1">
+              {selected.ticket_ids.map((id) => {
+                const ticket = branchTickets.find((item) => item.id === id);
+                return ticket ? <Link key={id} to="/tickets/$id" params={{ id }} className="block break-words text-blue-2 hover:underline">{ticket.no} {ticket.title}</Link> : <span key={id} className="block text-muted-foreground">工单已不可用</span>;
+              })}
+              {selected.ticket_ids.length === 0 && <span className="text-[11px] text-muted-foreground">暂无绑定工单</span>}
+            </div>
+          )}
         </div>
       ) : (
         <div className="mt-2 rounded-lg bg-secondary/60 px-3 py-2 text-[11.5px] text-muted-foreground">
@@ -351,6 +413,7 @@ function VersionBranches({ version }: { version: string }) {
               {branchProjects.map((project) => <option key={project.code} value={project.code}>{project.name}（{project.code}）</option>)}
             </select>
           </div>
+          <TicketBindingPicker ids={ticketIds} onChange={setTicketIds} />
           {create.isError && <div className="mt-2 text-[11px] text-rose">创建失败，请检查名称是否重复后重试</div>}
           <div className="mt-2 flex justify-end gap-2">
             <Button size="sm" variant="ghost" onClick={() => { setAdding(false); create.reset(); }}>取消</Button>
@@ -361,7 +424,7 @@ function VersionBranches({ version }: { version: string }) {
         </div>
       )}
       <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
-        分支只记录定制名称和项目归属；Release、版本 tip、工单、文档和人员仍显示该固定版本的公共内容。
+        分支关联项目与来源工单，不合入 base；Release、版本 tip、开发进度、文档和人员仍显示该固定版本的公共内容。
       </p>
         </>
       )}
@@ -382,6 +445,23 @@ function useVersionRows<T>(table: "usp_version_notes" | "usp_version_members", v
 
 function ReleaseCard({ version }: { version: string }) {
   const qc = useQueryClient();
+  const currentUser = useQuery({
+    queryKey: ["usp-tip-current-user"],
+    queryFn: async () => {
+      const { data } = await supabase.auth.getUser();
+      return data.user;
+    },
+    retry: false,
+    staleTime: 0,
+  });
+  const author = currentUser.data ? tipSenderName(currentUser.data) : "未登录";
+  const signIn = useMutation({
+    mutationFn: async (provider: "google" | "lovable") => {
+      const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: `${window.location.origin}/usp` });
+      if (result.error) throw new Error("登录失败，请重试");
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["usp-tip-current-user"] }),
+  });
   const notes = useVersionRows<{ id: string; content: string; author: string; module: string }>("usp_version_notes", version);
   const release = useQuery({
     queryKey: ["usp_version_release", version],
@@ -410,11 +490,12 @@ function ReleaseCard({ version }: { version: string }) {
   });
   const startEdit = () => { setDraft((saved ?? uspRelease.join("\n")).trim()); setEditing(true); save.reset(); };
   const [text, setText] = useState("");
-  const [author, setAuthor] = useState("");
   const [tipModule, setTipModule] = useState<string>(uspModules2[0]);
   const add = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.from("usp_version_notes").insert({ version, content: text.trim(), author: author.trim(), module: tipModule });
+      const { data: identity } = await supabase.auth.getUser();
+      if (!identity.user) throw new Error("请先登录后发送版本 tip");
+      const { error } = await supabase.from("usp_version_notes").insert(tipInsertPayload({ version, content: text, module: tipModule }));
       if (error) throw error;
     },
     onSuccess: () => { setText(""); qc.invalidateQueries({ queryKey: ["usp_version_notes", version] }); },
@@ -470,15 +551,26 @@ function ReleaseCard({ version }: { version: string }) {
               </li>)}
             {notes.data?.length === 0 && <li className="text-muted-foreground">暂无 tip</li>}
           </ul>
-          <div className="mt-2 flex gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <select aria-label="负责模块" value={tipModule} onChange={(e) => setTipModule(e.target.value)} className="h-9 rounded-lg border border-border bg-card px-2 text-[12.5px]">
               {uspModules2.map((m) => <option key={m}>{m}</option>)}
             </select>
-            <input value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="发送人" className="h-9 w-20 min-w-0 rounded-lg border border-border bg-card px-2 text-[12.5px]" />
+            <span className="min-w-0 break-all text-[12px] text-muted-foreground">发送人：<span aria-label="当前 tip 发送人" className="text-foreground">{currentUser.isPending ? "确认中…" : author}</span></span>
           </div>
+          {!currentUser.isPending && !currentUser.data && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" disabled={signIn.isPending} onClick={() => signIn.mutate("lovable")}><LovableMark />使用 Lovable 继续</Button>
+              <Button size="sm" variant="outline" disabled={signIn.isPending} onClick={() => signIn.mutate("google")}>
+                <svg aria-hidden="true" className="size-[18px]" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
+                使用 Google 继续
+              </Button>
+            </div>
+          )}
+          {signIn.isError && <p className="mt-2 text-[11px] text-rose">登录失败，请重试</p>}
+          {add.isError && <p className="mt-2 text-[11px] text-rose">发送失败，请确认已登录后重试</p>}
           <div className="mt-2 flex gap-2">
             <input value={text} onChange={(e) => setText(e.target.value)} placeholder="写一条版本 tip…" className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-2 text-[12.5px]" />
-            <Button size="sm" disabled={!text.trim() || !author.trim() || add.isPending} onClick={() => add.mutate()}>添加</Button>
+            <Button size="sm" disabled={!text.trim() || !currentUser.data || add.isPending} onClick={() => add.mutate()}>添加</Button>
           </div>
         </div>
       </div>
