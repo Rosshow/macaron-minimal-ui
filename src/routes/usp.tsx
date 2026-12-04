@@ -45,15 +45,31 @@ function UspPage() {
   const current = versions.find((v) => v.status === "当前")?.version ?? versions[0]?.version ?? "0.0.0";
   const [version, setVersion] = useState(current);
   const status = versions.find((v) => v.version === version)?.status;
+  const total = Math.round(uspTickets.reduce((s, t) => s + t.progress, 0) / uspTickets.length);
 
   return (
     <PageShell title="USP 调度产品" back>
       <div className="space-y-3">
         <TopologyCard />
-        <section className="surface-card flex items-center justify-between gap-3 p-4">
-          <div>
+        <section className="surface-card relative isolate overflow-hidden">
+          {status === "当前" && (
+            <div
+              role="progressbar"
+              aria-label="当前版本开发进度"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={total}
+              className="pointer-events-none absolute inset-y-0 left-0 -z-10 bg-primary/20"
+              style={{ width: `${total}%` }}
+            />
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="shrink-0">
             <div className="text-[11px] text-muted-foreground">当前查看版本</div>
-            <div className="text-[18px] font-bold tabular-nums">v{version}</div>
+            <div className="flex items-baseline gap-3">
+              <span className="text-[18px] font-bold tabular-nums">v{version}</span>
+              {status === "当前" && <span className="text-[12px] font-semibold text-blue-1 tabular-nums">开发进度 {total}%</span>}
+            </div>
           </div>
           <div className="flex items-center gap-2">
             {status && (
@@ -71,6 +87,7 @@ function UspPage() {
                 </option>
               ))}
             </select>
+          </div>
           </div>
         </section>
         <ReleaseCard version={version} />
@@ -204,17 +221,12 @@ function ReleaseCard({ version }: { version: string }) {
 
 function ProgressCard() {
   const [kind, setKind] = useState<UspTicket["kind"]>("需求");
-  const total = Math.round(uspTickets.reduce((s, t) => s + t.progress, 0) / uspTickets.length);
   const list = uspTickets.filter((t) => t.kind === kind);
   const byId = new Map(uspTickets.map((t) => [t.id, t]));
   const depth = (t: UspTicket): number => (t.parentId && byId.get(t.parentId) ? 1 + depth(byId.get(t.parentId)!) : 0);
   return (
     <Card title="开发进度与工单">
-      <div className="flex items-center gap-3">
-        <Progress value={total} className="h-2 flex-1" />
-        <span className="text-[13px] font-bold tabular-nums">{total}%</span>
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-secondary/60 p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-lg bg-secondary/60 p-1">
         {(["需求", "Bug"] as const).map((k) => (
           <button key={k} onClick={() => setKind(k)} className={`rounded-md py-1.5 text-[12px] font-semibold ${kind === k ? "bg-card text-blue-2 shadow-sm" : "text-muted-foreground"}`}>
             {k}单 {uspTickets.filter((t) => t.kind === k).length}
