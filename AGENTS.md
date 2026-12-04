@@ -12,3 +12,4 @@
 - Ticket relationships (parentId / dependsOn) are derived in src/lib/task-graph.ts, never from card position — keeps list layouts and tests in sync.
 - USP branch ticket bindings use the shared ticket catalogue in src/lib/usp-customization.ts, including detail-page lookup, so every selectable ticket opens correctly.
 - Version tip sender identity is assigned by a database trigger from verified auth claims and is immutable on updates; browser payloads omit identity fields to prevent impersonation.
+- ORS has a separate product route and uses service-account tickets only; unconfigured version sections stay empty rather than reusing USP cloud records.

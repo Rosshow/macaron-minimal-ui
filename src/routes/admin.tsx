@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronRight, RefreshCw, FolderKanban, Database, FileBarChart, MoreHorizontal, Cpu, Bell, LayoutGrid } from "lucide-react";
+import { ChevronRight, RefreshCw, FolderKanban, Database, FileBarChart, MoreHorizontal, Cpu, Bell, LayoutGrid, MessagesSquare } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { PageShell } from "@/components/Shell";
 import { Donut, Stat, Avatar, Legend } from "@/components/Bits";
 import { MonthBars } from "@/components/MonthBars";
@@ -12,6 +13,8 @@ export const Route = createFileRoute("/admin")({
       { name: "description", content: "工单状态监测与跨项目看板：总量、待处理、解决率与项目阶段分布一览。" },
       { property: "og:title", content: "后台管理 · 工单与项目看板" },
       { property: "og:description", content: "工单状态监测与跨项目看板：总量、待处理、解决率与项目阶段分布一览。" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Admin,
@@ -120,27 +123,14 @@ function Admin() {
           <Stat value={3} label="对接人缺省" tone="blue-4" />
         </div>
 
-        <h3 className="mt-5 text-[13px] font-semibold text-muted-foreground">项目紧急度看板</h3>
+        <h3 className="mt-5 text-[13px] font-semibold text-muted-foreground">产品页面</h3>
         <div className="mt-2 grid grid-cols-2 gap-2">
-          {[
-            { v: 69, l: "重要紧急", tone: "blue-2" },
-            { v: 37, l: "重要不紧急", tone: "blue-3" },
-            { v: 0, l: "紧急不重要", tone: "blue-4" },
-            { v: 0, l: "不重要不紧急", tone: "blue-5" },
-          ].map((x) => (
-            <div
-              key={x.l}
-              className="rounded-2xl px-3 py-3 text-center"
-              style={{
-                background: `color-mix(in oklab, var(--${x.tone}) 10%, var(--card))`,
-              }}
-            >
-              <div className="text-[20px] font-bold" style={{ color: `var(--${x.tone})` }}>
-                {x.v}
-              </div>
-              <div className="text-[11px] text-muted-foreground">{x.l}</div>
-            </div>
-          ))}
+          <Button asChild variant="secondary" className="h-auto min-h-20 min-w-0 flex-col gap-2 whitespace-normal bg-blue-soft px-2 py-3 text-center text-blue-2 hover:bg-blue-soft/70">
+            <Link to="/usp"><Cpu className="size-5" /><span className="text-[12.5px]">USP 调度产品</span></Link>
+          </Button>
+          <Button asChild variant="secondary" className="h-auto min-h-20 min-w-0 flex-col gap-2 whitespace-normal bg-blue-soft px-2 py-3 text-center text-blue-2 hover:bg-blue-soft/70">
+            <Link to="/ors"><MessagesSquare className="size-5" /><span className="text-[12.5px]">ORS 服务号</span></Link>
+          </Button>
         </div>
       </section>
 
@@ -150,7 +140,6 @@ function Admin() {
           { label: "项目管理", icon: FolderKanban, to: "/projects/auth/$id", params: { id: projects[0]?.code ?? "" }, tone: "blue-1" },
           { label: "数据管理", icon: Database, to: "/data", tone: "blue-2" },
           { label: "日报周报", icon: FileBarChart, to: "/reports", tone: "blue-3" },
-          { label: "USP 产品", icon: Cpu, to: "/usp", tone: "blue-1" },
           { label: "其他", icon: MoreHorizontal, to: "/other", tone: "blue-4" },
         ].map(({ label, icon: Icon, to, params, tone }) => (
           <Link key={label} to={to} params={params as never} className="surface-card flex flex-col items-center gap-2 py-4">
