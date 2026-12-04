@@ -113,7 +113,6 @@ function UspPage() {
           </div>
         </Card>
         <TopologyCard />
-        <MembersCard version={version} />
         <Card title="自动化测试与通知">
           <div className="grid grid-cols-3 gap-2">
             {([["通过", uspAutoTest.passed], ["失败", uspAutoTest.failed], ["跳过", uspAutoTest.skipped]] as const).map(([l, n]) => (
@@ -135,6 +134,7 @@ function UspPage() {
             ))}
           </ul>
         </Card>
+        <MembersCard version={version} />
       </div>
     </PageShell>
   );
