@@ -1,7 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, Minus, Pencil, Plus, RotateCcw, Sparkles } from "lucide-react";
+import { FileText, GitBranch, Minus, Pencil, Plus, RotateCcw, Sparkles } from "lucide-react";
 import { PageShell } from "@/components/Shell";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { supabase } from "@/integrations/supabase/client";
 import topology from "@/assets/usp-topology.png.asset.json";
 import { listVersions } from "@/lib/usp-version";
+import { projectDetail, projects } from "@/data/mock";
 import {
   uspAutoTest, uspDocs, uspMemberRoles, uspModules, uspNotices, uspRelease, uspTickets, uspModules2,
   type UspModule, type UspTicket,
@@ -90,6 +91,7 @@ function UspPage() {
           </div>
           </div>
         </section>
+        <VersionBranches key={version} version={version} />
         <ReleaseCard version={version} />
         <ProgressCard />
         <Card title="版本文档">
@@ -170,6 +172,147 @@ function TopologyCard() {
           </div>
         </SheetContent>
       </Sheet>
+    </Card>
+  );
+}
+
+type UspVersionBranch = {
+  id: string;
+  version: string;
+  name: string;
+  project_code: string;
+  project_name: string;
+};
+
+const branchProjects = [
+  ...projects,
+  ...(projects.some((p) => p.code === projectDetail.code) ? [] : [{ name: projectDetail.name, code: projectDetail.code }]),
+];
+
+function VersionBranches({ version }: { version: string }) {
+  const qc = useQueryClient();
+  const [branchId, setBranchId] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [projectCode, setProjectCode] = useState("");
+  const branches = useQuery({
+    queryKey: ["usp_version_branches", version],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("usp_version_branches")
+        .select("id, version, name, project_code, project_name")
+        .eq("version", version)
+        .order("created_at")
+        .limit(100);
+      if (error) throw error;
+      return data as UspVersionBranch[];
+    },
+  });
+  const selected = (branches.data ?? []).find((branch) => branch.id === branchId);
+  const create = useMutation({
+    mutationFn: async () => {
+      const project = branchProjects.find((item) => item.code === projectCode);
+      if (!project || !name.trim()) throw new Error("请填写分支名称并选择绑定项目");
+      const { data, error } = await supabase
+        .from("usp_version_branches")
+        .insert({
+          version,
+          name: name.trim(),
+          project_code: project.code,
+          project_name: project.name,
+        })
+        .select("id")
+        .single();
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: (data) => {
+      setBranchId(data.id);
+      setName("");
+      setProjectCode("");
+      setAdding(false);
+      qc.invalidateQueries({ queryKey: ["usp_version_branches", version] });
+    },
+  });
+
+  return (
+    <Card
+      title="版本定制分支"
+      action={!adding && (
+        <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => { setAdding(true); create.reset(); }}>
+          <Plus className="size-3.5" />新增分支
+        </Button>
+      )}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+        <span className="text-muted-foreground">固定版本 <span className="font-semibold text-foreground">v{version}</span></span>
+        <span className="rounded-full bg-secondary px-2 py-0.5 text-muted-foreground">不合入 base</span>
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <GitBranch className="size-4 shrink-0 text-blue-2" />
+        <select
+          aria-label="选择版本分支"
+          value={branchId}
+          onChange={(event) => setBranchId(event.target.value)}
+          className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-2 text-[12.5px]"
+        >
+          <option value="">base（公共版本）</option>
+          {(branches.data ?? []).map((branch) => (
+            <option key={branch.id} value={branch.id}>{branch.name} · {branch.project_name}</option>
+          ))}
+        </select>
+      </div>
+      {branches.isError && <div className="mt-2 text-[11px] text-rose">分支加载失败，请刷新后重试</div>}
+      {selected ? (
+        <div className="mt-2 rounded-xl border border-blue-2/30 bg-blue-soft/40 p-3 text-[12px]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-blue-2">{selected.name}</span>
+            <span className="rounded-full bg-card px-2 py-0.5 text-[10.5px] text-muted-foreground">项目定制</span>
+          </div>
+          <div className="mt-1.5 flex items-start gap-2">
+            <span className="shrink-0 text-muted-foreground">绑定项目</span>
+            <Link to="/projects/$id" params={{ id: selected.project_code }} className="min-w-0 font-medium text-blue-2 underline-offset-2 hover:underline">
+              {selected.project_name}（{selected.project_code}）
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-2 rounded-lg bg-secondary/60 px-3 py-2 text-[11.5px] text-muted-foreground">
+          当前为公共 base，所有定制分支都不会修改或合入这里。
+        </div>
+      )}
+      {adding && (
+        <div className="mt-3 rounded-xl border border-border/70 p-3">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input
+              aria-label="分支名称"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="分支名称，如：华东现场定制"
+              className="h-9 min-w-0 rounded-lg border border-border bg-card px-2 text-[12.5px]"
+            />
+            <select
+              aria-label="绑定项目"
+              value={projectCode}
+              onChange={(event) => setProjectCode(event.target.value)}
+              className="h-9 min-w-0 rounded-lg border border-border bg-card px-2 text-[12.5px]"
+            >
+              <option value="">请选择绑定项目</option>
+              {branchProjects.map((project) => <option key={project.code} value={project.code}>{project.name}（{project.code}）</option>)}
+            </select>
+          </div>
+          {create.isError && <div className="mt-2 text-[11px] text-rose">创建失败，请检查名称是否重复后重试</div>}
+          <div className="mt-2 flex justify-end gap-2">
+            <Button size="sm" variant="ghost" onClick={() => { setAdding(false); create.reset(); }}>取消</Button>
+            <Button size="sm" disabled={!name.trim() || !projectCode || create.isPending} onClick={() => create.mutate()}>
+              {create.isPending ? "创建中…" : "创建分支"}
+            </Button>
+          </div>
+        </div>
+      )}
+      <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
+        分支只记录定制名称和项目归属；Release、版本 tip、工单、文档和人员仍显示该固定版本的公共内容。
+      </p>
     </Card>
   );
 }

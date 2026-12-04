@@ -137,6 +137,34 @@ export type Database = {
           },
         ]
       }
+      usp_version_branches: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          project_code: string
+          project_name: string
+          version: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          project_code: string
+          project_name: string
+          version: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          project_code?: string
+          project_name?: string
+          version?: string
+        }
+        Relationships: []
+      }
       usp_version_members: {
         Row: {
           created_at: string
