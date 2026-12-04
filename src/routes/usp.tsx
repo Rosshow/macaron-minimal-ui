@@ -51,7 +51,6 @@ function UspPage() {
   return (
     <PageShell title="USP 调度产品" back>
       <div className="space-y-3">
-        <TopologyCard />
         <section className="surface-card relative isolate overflow-hidden">
           {status === "当前" && (
             <div
@@ -110,6 +109,7 @@ function UspPage() {
             ))}
           </div>
         </Card>
+        <TopologyCard />
         <MembersCard version={version} />
         <Card title="自动化测试与通知">
           <div className="grid grid-cols-3 gap-2">
