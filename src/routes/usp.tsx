@@ -252,7 +252,7 @@ function ProgressCard() {
           return (
             <li key={t.id} style={{ paddingLeft: d * 24 }} className="relative">
               {d > 0 && <span aria-hidden className="absolute top-0 bottom-0 w-0.5 rounded bg-lilac/50" style={{ left: d * 24 - 12 }} />}
-              <div className={`rounded-xl border border-l-4 bg-card p-3 shadow-xs ${t.kind === "Bug" ? "border-rose/50 border-l-rose" : "border-blue-2/40 border-l-blue-2"}`}>
+              <div className={`rounded-xl border bg-card p-3 shadow-xs ${t.kind === "Bug" ? "border-rose/60" : "border-blue-2/50"}`}>
                 {refs.length > 0 && (
                   <div className="mb-1.5 flex flex-wrap justify-center gap-1">
                     {refs.map((r) => <span key={r.label} className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${r.cls}`}>{r.label}</span>)}
