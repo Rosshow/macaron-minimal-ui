@@ -11,17 +11,19 @@ import {
 } from "lucide-react";
 import { PageShell } from "@/components/Shell";
 import { Avatar } from "@/components/Bits";
-import { projectTickets, tickets, type Ticket } from "@/data/mock";
-import { relationTickets } from "@/data/task-relations";
+import { projectTickets, type Ticket } from "@/data/mock";
+import { buildTaskTickets, type TaskTicket } from "@/data/ticket-activity";
+import { formatTime } from "@/lib/business-period";
+import { setPlannedStart, useTaskState } from "@/lib/task-store";
+import { currentDeadline } from "@/lib/ticket-query";
 import { cn } from "@/lib/utils";
 import { branchTickets } from "@/lib/usp-customization";
 
 export const Route = createFileRoute("/tickets/$id")({
-  loader: ({ params }) => {
+  loader: ({ params }): Ticket | TaskTicket => {
     const ticket =
-      tickets.find((t) => t.id === params.id) ??
+      buildTaskTickets(Date.now()).find((t) => t.id === params.id) ??
       projectTickets.find((t) => t.id === params.id) ??
-      relationTickets.find((t) => t.id === params.id) ??
       branchTickets.find((t) => t.id === params.id);
     if (!ticket) throw notFound();
     return ticket;
@@ -114,8 +116,29 @@ function SectionCard({
   );
 }
 
+/** 版本单的计划启动日期：独立于创建、发布和实际启动时间，决定版本及其需求、Bug 归属的业务周期。 */
+function PlannedStartField({ ticketId, initial }: { ticketId: string; initial: string }) {
+  const { plannedStarts } = useTaskState();
+  return (
+    <SectionCard title="计划启动日期">
+      <input
+        type="date"
+        aria-label="计划启动日期"
+        value={plannedStarts[ticketId] ?? initial}
+        onChange={(event) => setPlannedStart(ticketId, event.target.value)}
+        className="h-10 w-full max-w-60 rounded-lg border border-border bg-card px-3 text-[13px] outline-none focus:border-primary"
+      />
+      <p className="mt-2 text-[11.5px] leading-5 text-muted-foreground">
+        修改后，本版本和归属它的需求单、Bug 单会按新日期匹配业务周期。示例数据，刷新页面后恢复。
+      </p>
+    </SectionCard>
+  );
+}
+
 function Detail() {
-  const t = Route.useLoaderData() as Ticket;
+  const t = Route.useLoaderData();
+  const activityData = "ownerId" in t ? t : null;
+  const deadline = activityData ? currentDeadline(activityData) : null;
   const time = `${t.date.replace(/-/g, "/")} 18:07`;
   const activity = [
     `${t.date.slice(5).replace("-", "月")}日 18:07 · ${t.reporter} 创建了工单（AI 诊断）`,
@@ -157,11 +180,13 @@ function Detail() {
 
         <dl className="mt-2 grid grid-cols-2 gap-2">
           <MetaItem icon={Folder} label="所属项目" value={t.project} />
-          <MetaItem icon={AlarmClock} label="最晚解决时间" value="未设置" />
-          <MetaItem icon={Clock} label="创建时间" value={time} />
-          <MetaItem icon={RefreshCw} label="更新时间" value={time} />
+          <MetaItem icon={AlarmClock} label="最晚解决时间" value={deadline === null ? "未设置" : formatTime(deadline)} />
+          <MetaItem icon={Clock} label="创建时间" value={activityData ? formatTime(activityData.createdAt) : time} />
+          <MetaItem icon={RefreshCw} label="更新时间" value={activityData ? formatTime(activityData.updatedAt) : time} />
         </dl>
       </section>
+
+      {activityData?.kind === "版本" ? <PlannedStartField key={t.id} ticketId={t.id} initial={activityData.plannedStart ?? ""} /> : null}
 
       <SectionCard title="问题描述">
         <p className="text-[12.5px] leading-6 text-muted-foreground">{t.desc}</p>

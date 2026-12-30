@@ -1,454 +1,276 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { Search, SlidersHorizontal, ArrowRight, ArrowDown, Calendar, Minus, Plus, Star } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Search } from "lucide-react";
 import { PageShell } from "@/components/Shell";
-import { Avatar, AvatarStack } from "@/components/Bits";
-import { tickets as baseTickets, type Ticket } from "@/data/mock";
-import { relationTickets } from "@/data/task-relations";
-import { buildFlatRefs, buildRelationRows, parentIds, type DepRef, type RelationRow } from "@/lib/task-graph";
+import { DemoAccountSwitcher } from "@/components/tasks/DemoAccountSwitcher";
+import { RelationList, TicketCard } from "@/components/tasks/TaskCard";
+import { clearFilters, TaskFilters, type SearchPatch } from "@/components/tasks/TaskFilters";
+import { Button } from "@/components/ui/button";
+import { demoAccounts } from "@/data/ticket-activity";
+import { buildFlatRefs, buildRelationRows, parentIds, type RelationRow } from "@/lib/task-graph";
+import { setAccount, setFollow, useNow, useTaskState, useTaskTickets } from "@/lib/task-store";
+import {
+  awaitsMyReview, canSeeAll, FILTER_KEYS, INVOLVED_TAGS, matchesTag, isPendingForMe, paginateGroups, parseTaskSearch,
+  pinOverdueGroups, queryTickets, SORTS, VIEWS, type InvolvedTag, type SortKey, type TaskSearch, type View,
+} from "@/lib/ticket-query";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/tasks")({
+  validateSearch: (raw: Record<string, unknown>): TaskSearch => parseTaskSearch(raw),
   head: () => ({
     meta: [
       { title: "系统任务 · 摇人吧工单台" },
-      { name: "description", content: "按紧急度排序查看全部工单任务，快速定位待处理与我相关的工单。" },
+      { name: "description", content: "查看待我处理与我参与过的工单，按业务周期、工作分类和多种条件筛选排序。" },
       { property: "og:title", content: "系统任务 · 摇人吧工单台" },
-      { property: "og:description", content: "按紧急度排序查看全部工单任务，快速定位待处理与我相关的工单。" },
+      { property: "og:description", content: "查看待我处理与我参与过的工单，按业务周期、工作分类和多种条件筛选排序。" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Tasks,
 });
 
-const ME = "张俊磊";
-const tickets: Ticket[] = [...relationTickets, ...baseTickets];
-const filters = ["全部", "项目相关", "待我处理", "与我相关", "新建", "进行中", "已挂起", "已解决"];
-const sorts = ["紧急优先", "创建时间", "更新时间"];
+function SearchBox({ value, onSearch }: { value: string; onSearch: (q: string) => void }) {
+  const [text, setText] = useState(value);
+  const sent = useRef(value);
+  const submit = useRef(onSearch);
+  submit.current = onSearch;
 
-const priorityRank: Record<Ticket["priority"], number> = { 紧急: 0, 高: 1, 中: 2, 低: 3 };
-
-/** 状态文字色：唯一保留色彩的文本 */
-const statusText: Record<Ticket["status"], string> = {
-  新建: "text-blue-3",
-  待处理: "text-blue-3",
-  处理中: "text-blue-2",
-  进行中: "text-blue-2",
-  已解决: "text-blue-1",
-  已关闭: "text-muted-foreground",
-  已取消: "text-muted-foreground",
-};
-
-function matches(t: Ticket, f: string) {
-  switch (f) {
-    case "全部":
-      return true;
-    case "项目相关":
-      return t.project.includes("项目");
-    case "待我处理":
-      return t.owner === ME;
-    case "与我相关":
-      return t.owner === ME || t.reporter === ME || t.participants.includes(ME.slice(0, 1));
-    case "已挂起":
-      return t.status === "已关闭" || t.status === "已取消";
-    default:
-      return t.status === f;
-  }
-}
-
-function DepRefLine({ t, dep }: { t: Ticket; dep: DepRef }) {
-  const link = (x: Ticket) => (
-    <Link
-      to="/tickets/$id"
-      params={{ id: x.id }}
-      onClick={(e) => e.stopPropagation()}
-      aria-label={`打开工单 ${x.no} ${x.title}`}
-      className="relative z-10 -my-1 px-0.5 py-1 font-semibold text-primary hover:underline"
-    >
-      {x.no}
-    </Link>
-  );
-  const dim = "text-muted-foreground/70";
-  return (
-    <span
-      className="flex min-w-0 items-center gap-0.5 overflow-hidden whitespace-nowrap text-[11px] tabular-nums"
-      aria-label="依赖关系"
-    >
-      {dep.prevMore ? <span className={dim}>…</span> : null}
-      {dep.prev ? link(dep.prev) : null}
-      {dep.prev || dep.prevMore ? <span className={dim}>→</span> : null}
-      <span className="font-medium text-muted-foreground">{t.no}</span>
-      {dep.next || dep.nextMore ? <span className={dim}>→</span> : null}
-      {dep.next ? link(dep.next) : null}
-      {dep.nextMore ? <span className={dim}>…</span> : null}
-    </span>
-  );
-}
-
-type CardProps = {
-  t: Ticket;
-  dep?: DepRef | null | undefined;
-  followed: boolean;
-  onFollow: () => void;
-  toggle?: { expanded: boolean; onToggle: () => void } | undefined;
-  childSummary?: { done: number; total: number } | undefined;
-};
-
-function TicketCard({ t, dep, followed, onFollow, toggle, childSummary }: CardProps) {
-  const priorityClasses: Record<Ticket["priority"], string> = {
-    紧急: "bg-blue-1 text-white",
-    高: "bg-blue-2 text-white",
-    中: "bg-blue-3 text-foreground",
-    低: "bg-blue-5 text-foreground",
-  };
+  // 外部改动（返回、清空）才回填，避免覆盖正在输入的内容
+  useEffect(() => {
+    if (value !== sent.current) setText(value);
+    sent.current = value;
+  }, [value]);
+  useEffect(() => {
+    if (text === sent.current) return;
+    const timer = setTimeout(() => {
+      sent.current = text;
+      submit.current(text);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [text]);
 
   return (
-    <article className="surface-card @container relative p-4 transition-transform duration-300 active:scale-[0.99]">
-      <div className="mb-2 grid grid-cols-2 items-center gap-x-2 gap-y-1 @min-[380px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-        <div className="order-1 flex items-center gap-2">
-        {toggle ? (
-          <button
-            type="button"
-            aria-expanded={toggle.expanded}
-            aria-label={toggle.expanded ? `收起 ${t.no} 的子工单` : `展开 ${t.no} 的子工单`}
-            onClick={(e) => {
-              e.stopPropagation();
-              toggle.onToggle();
-            }}
-            className="relative z-10 grid size-6 shrink-0 place-items-center rounded-md border border-border bg-card text-muted-foreground"
-          >
-            {toggle.expanded ? <Minus className="size-3.5" /> : <Plus className="size-3.5" />}
-          </button>
-        ) : null}
-        <span
-          className={cn(
-            "inline-flex shrink-0 items-center rounded-full bg-secondary px-2.5 py-1 text-[11.5px] font-semibold",
-            statusText[t.status],
-          )}
-        >
-          {t.status}
-        </span>
-        <span
-          className={cn(
-            "inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11.5px] font-medium",
-            priorityClasses[t.priority],
-          )}
-        >
-          {t.priority}
-        </span>
-        </div>
-        <div className="order-3 col-span-2 flex min-w-0 justify-center @min-[380px]:order-2 @min-[380px]:col-span-1">
-          {dep ? <DepRefLine t={t} dep={dep} /> : null}
-        </div>
-        <div className="order-2 flex min-w-0 items-center justify-end gap-2 @min-[380px]:order-3">
-          <span className={cn("shrink-0 text-[11.5px] text-muted-foreground", dep && "hidden sm:inline")}>
-            {t.kind}
-          </span>
-          <button
-            type="button"
-            aria-pressed={followed}
-            aria-label={followed ? `取消关注 ${t.no}` : `关注 ${t.no}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onFollow();
-            }}
-            className="relative z-10 -m-1 shrink-0 p-1 text-muted-foreground"
-          >
-            <Star className={cn("size-4", followed && "fill-current text-blue-2")} />
-          </button>
-        </div>
-      </div>
-
-      <h3 className="text-[19px] font-bold leading-tight tracking-tight text-foreground">
-        <Link
-          to="/tickets/$id"
-          params={{ id: t.id }}
-          className="after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-none"
-        >
-          {t.title}
-        </Link>
-      </h3>
-
-      <div className="mt-3 flex items-center gap-2">
-        <Avatar name={t.reporter} plain size="md" className="bg-gray-light text-white" />
-        <span className="text-[12px] font-medium text-foreground">{t.reporter}</span>
-
-        <div className="mx-auto flex items-center gap-1.5">
-          <AvatarStack names={t.participants} avatarClassName="bg-gray-soft text-muted-foreground ring-2 ring-card" />
-          <ArrowRight className="size-3.5 text-muted-foreground" />
-        </div>
-
-        <span className="text-[12px] font-medium text-foreground">{t.owner}</span>
-        <Avatar name={t.owner} plain size="md" className="bg-gray-light text-white" />
-      </div>
-
-      <div className="mt-3 flex items-center gap-2 border-t border-border/70 pt-2.5 text-[11px] text-muted-foreground">
-        <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-muted-foreground">{t.no}</span>
-        <span className="truncate">{t.project}</span>
-        {childSummary ? (
-          <span className="shrink-0">
-            子工单 {childSummary.done}/{childSummary.total} 已完成
-          </span>
-        ) : null}
-        <span className="ml-auto flex shrink-0 items-center gap-1">
-          <Calendar className="size-3" />
-          {t.date}
-        </span>
-      </div>
-    </article>
-  );
-}
-
-function RelationList({
-  rows,
-  collapsed,
-  onToggle,
-  followed,
-  onFollow,
-}: {
-  rows: RelationRow[];
-  collapsed: Set<string>;
-  onToggle: (id: string) => void;
-  followed: Set<string>;
-  onFollow: (id: string) => void;
-}) {
-  return (
-    <div className="mt-1">
-      {rows.map((r) => {
-        const depth = Math.min(r.depth, 4);
-        return (
-          <div
-            key={r.ticket.id}
-            style={{ "--d": depth } as React.CSSProperties}
-            className="pl-[calc(var(--d)*24px)] animate-in fade-in duration-200 motion-reduce:animate-none md:pl-[calc(var(--d)*36px)]"
-          >
-            {r.arrowFromPrev ? (
-              <div className="flex h-5 items-center justify-center" aria-label="前置工单 → 后置工单">
-                <ArrowDown className="size-3.5 text-muted-foreground/70" />
-              </div>
-            ) : (
-              <div className="h-3" />
-            )}
-            <TicketCard
-              t={r.ticket}
-              dep={r.ref}
-              followed={followed.has(r.ticket.id)}
-              onFollow={() => onFollow(r.ticket.id)}
-              toggle={
-                r.childCount
-                  ? { expanded: !collapsed.has(r.ticket.id), onToggle: () => onToggle(r.ticket.id) }
-                  : undefined
-              }
-              childSummary={r.childCount ? { done: r.childDone, total: r.childCount } : undefined}
-            />
-          </div>
-        );
-      })}
+    <div className="surface-card flex items-center gap-2 px-4 py-3">
+      <Search className="size-4 text-muted-foreground" />
+      <input
+        type="search"
+        aria-label="搜索工单"
+        placeholder="搜索工单号、标题或项目…"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        className="w-full bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
+      />
     </div>
   );
 }
 
-function Timeline({
-  items,
-  cardExtras,
-}: {
-  items: Ticket[];
-  cardExtras: (t: Ticket) => Omit<CardProps, "t">;
-}) {
-  const groups = useMemo(() => {
-    const map = new Map<string, Ticket[]>();
-    for (const t of items) {
-      const list = map.get(t.date) ?? [];
-      list.push(t);
-      map.set(t.date, list);
-    }
-    return [...map.entries()]
-      .sort((a, b) => (a[0] < b[0] ? 1 : -1))
-      .map(([date, list]) => ({
-        date,
-        list: [...list].sort((a, b) => priorityRank[a.priority] - priorityRank[b.priority]),
-      }));
-  }, [items]);
-
-  return (
-    <div className="mt-3">
-      {groups.map((g, gi) => (
-        <div key={g.date} className={cn(gi > 0 && "border-t border-dashed border-border pt-4")}>
-          <div className="flex gap-3">
-            <div className="relative w-12 shrink-0 pt-1 text-right">
-              <div className="text-[13px] font-semibold tabular-nums text-muted-foreground">
-                {g.date.slice(5).replace("-", "-")}
-              </div>
-              <div className="text-[10px] text-muted-foreground/70">{g.date.slice(0, 4)}</div>
-              <span className="absolute -right-[7px] top-2.5 size-1.5 rounded-full bg-border" />
-            </div>
-            <div className="relative flex-1 border-l border-dashed border-border pb-4 pl-3">
-              <div className="space-y-3">
-                {g.list.map((t) => (
-                  <TicketCard key={t.id} t={t} {...cardExtras(t)} />
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
+const toggleIn = (set: Set<string>, id: string) => {
+  const next = new Set(set);
+  if (!next.delete(id)) next.add(id);
+  return next;
+};
 
 function Tasks() {
-  const [filter, setFilter] = useState("全部");
-  const [sort, setSort] = useState("紧急优先");
-  const [view, setView] = useState<"flat" | "relation">("relation");
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const now = useNow();
+  const tickets = useTaskTickets(now !== null);
+  const { accountId } = useTaskState();
+  const account = demoAccounts.find((item) => item.id === accountId) ?? demoAccounts[0];
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const [followed, setFollowed] = useState<Set<string>>(new Set());
-  const allParents = useMemo(() => parentIds(tickets), []);
-  const toggleIn = (set: Set<string>, id: string) => {
-    const n = new Set(set);
-    if (n.has(id)) n.delete(id);
-    else n.add(id);
-    return n;
-  };
 
-  const counts = useMemo(
-    () => Object.fromEntries(filters.map((f) => [f, tickets.filter((t) => matches(t, f)).length])),
-    [],
+  const change = (patch: SearchPatch) =>
+    void navigate({
+      search: (prev) => parseTaskSearch({ ...prev, page: undefined, ...patch }),
+      replace: true,
+      resetScroll: false,
+    });
+
+  const { visible, view, tag, items, overdue } = useMemo(
+    () => queryTickets(tickets, account, search, now ?? 0),
+    [tickets, account, search, now],
+  );
+  const layout = search.layout ?? (view === "pending" ? "flat" : "relation");
+  const awaitingReview = useMemo(
+    () => new Set(view === "pending" ? items.filter((t) => awaitsMyReview(t, account.id)).map((t) => t.id) : []),
+    [items, view, account],
   );
 
-  const list = useMemo(() => {
-    const base = tickets.filter((t) => matches(t, filter));
-    if (sort === "紧急优先") {
-      return [...base].sort((a, b) => priorityRank[a.priority] - priorityRank[b.priority]);
+  const pages = useMemo(() => {
+    if (layout === "flat") return paginateGroups(items.map((t) => [t]));
+    const groups: RelationRow[][] = [];
+    for (const row of buildRelationRows(visible, pinOverdueGroups(items, overdue), new Set())) {
+      if (row.depth === 0) groups.push([]);
+      groups[groups.length - 1]?.push(row);
     }
-    return [...base].sort((a, b) => (a.date < b.date ? 1 : -1));
-  }, [filter, sort]);
+    const byId = new Map(items.map((t) => [t.id, t]));
+    return paginateGroups(groups.map((group) => group.flatMap((row) => byId.get(row.ticket.id) ?? [])));
+  }, [items, visible, overdue, layout]);
+  const page = Math.min(search.page ?? 1, Math.max(1, pages.length));
+  const pageItems = pages[page - 1] ?? [];
+  const refs = useMemo(() => buildFlatRefs(visible, items), [visible, items]);
+  const rows = layout === "relation" ? buildRelationRows(visible, pageItems, collapsed, items) : [];
 
-  const flatRefs = useMemo(() => buildFlatRefs(tickets, list), [list]);
-  const rows = useMemo(() => buildRelationRows(tickets, list, collapsed), [list, collapsed]);
-  const flatExtras = (t: Ticket) => ({
-    dep: flatRefs.get(t.id),
-    followed: followed.has(t.id),
-    onFollow: () => setFollowed((f) => toggleIn(f, t.id)),
-  });
+  const followed = new Set(visible.filter((t) => t.followerIds.includes(account.id)).map((t) => t.id));
+  const onFollow = (id: string) => setFollow(account.id, id, !followed.has(id));
+  const viewCounts: Partial<Record<View, number>> = {
+    pending: visible.filter((t) => isPendingForMe(t, account.id)).length,
+    all: visible.length,
+  };
+  const views = (Object.keys(VIEWS) as View[]).filter((key) => key !== "all" || canSeeAll(account));
+  const hasConditions = Boolean(search.q) || FILTER_KEYS.some((key) => search[key] !== undefined);
+  const turnPage = (next: number) => {
+    void navigate({ search: (prev) => parseTaskSearch({ ...prev, page: next }), resetScroll: false });
+    window.scrollTo({ top: 0 });
+  };
 
   return (
-    <PageShell title="系统任务">
-      <div className="surface-card flex items-center gap-2 px-4 py-3">
-        <Search className="size-4 text-muted-foreground" />
-        <input
-          placeholder="搜索工单…"
-          className="w-full bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
-        />
-      </div>
+    <PageShell title="系统任务" right={<DemoAccountSwitcher account={account} onChange={(id) => { setAccount(id); change({}); }} />}>
+      <SearchBox value={search.q ?? ""} onSearch={(q) => change({ q: q || undefined })} />
 
-      <div className="mt-3 flex items-center gap-2 overflow-x-auto">
-        <span className="shrink-0 text-[12px] text-muted-foreground">排序</span>
-        {sorts.map((s) => (
+      <div role="group" aria-label="排序" className="mt-3 flex flex-wrap items-center gap-1.5">
+        <span className="text-[12px] text-muted-foreground">排序</span>
+        {(Object.entries(SORTS) as [SortKey, string][]).map(([key, label]) => (
           <button
-            key={s}
-            onClick={() => setSort(s)}
+            key={key}
+            type="button"
+            aria-pressed={(search.sort ?? "priority") === key}
+            onClick={() => change({ sort: key })}
             className={cn(
-              "shrink-0 rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors",
-              sort === s ? "bg-gray-soft text-foreground" : "bg-card text-muted-foreground",
+              "min-h-8 rounded-full px-2.5 text-[12px] font-medium transition-colors",
+              (search.sort ?? "priority") === key ? "bg-gray-soft text-foreground" : "bg-card text-muted-foreground",
             )}
           >
-            {s}
+            {label}
+          </button>
+        ))}
+        <button
+          type="button"
+          aria-label={search.dir === "asc" ? "当前升序，切换为降序" : "当前降序，切换为升序"}
+          onClick={() => change({ dir: search.dir === "asc" ? undefined : "asc" })}
+          className="flex min-h-8 items-center gap-1 rounded-full bg-card px-2.5 text-[12px] font-medium text-muted-foreground"
+        >
+          {search.dir === "asc" ? <ArrowUpNarrowWide className="size-3.5" /> : <ArrowDownWideNarrow className="size-3.5" />}
+          {search.dir === "asc" ? "升序" : "降序"}
+        </button>
+      </div>
+
+      <div role="group" aria-label="视图" className="mt-3 flex flex-wrap gap-2">
+        {views.map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={view === key}
+            onClick={() => change({ view: key === "pending" ? undefined : key, layout: undefined })}
+            className={cn(
+              "flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium transition-colors",
+              view === key ? "bg-black text-white" : "bg-card text-muted-foreground",
+            )}
+          >
+            {VIEWS[key]}
+            {viewCounts[key] ? (
+              <span className="rounded-full bg-primary px-1.5 text-[10px] font-bold leading-4 text-primary-foreground">{viewCounts[key]}</span>
+            ) : null}
           </button>
         ))}
       </div>
 
-      <div className="mt-3 flex items-center gap-3 overflow-x-auto pb-1 pt-2">
-        {filters.map((f) => {
-          const n = counts[f] ?? 0;
-          return (
-            <div key={f} className="relative shrink-0">
-              <button
-                onClick={() => setFilter(f)}
-                className={cn(
-                  "rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors",
-                  filter === f
-                    ? "bg-black text-white"
-                    : "bg-card text-muted-foreground",
-                )}
-              >
-                {f}
-              </button>
-              {n > 0 ? (
-                <span className="pointer-events-none absolute -right-1.5 -top-1.5 grid min-w-[17px] place-items-center rounded-full bg-primary px-1 py-px text-[10px] font-bold leading-4 text-primary-foreground">
-                  {n > 99 ? "99+" : n}
-                </span>
-              ) : null}
-            </div>
-          );
-        })}
-        <button className="ml-auto flex shrink-0 items-center gap-1 rounded-full bg-card px-3 py-1.5 text-[12px] text-muted-foreground">
-          <SlidersHorizontal className="size-3.5" /> 筛选
-        </button>
-      </div>
-
-      <div className="mt-3 flex items-center gap-2">
-        <div className="inline-flex rounded-full bg-card p-0.5" role="group" aria-label="列表视图">
-          {(
-            [
-              ["flat", "普通列表"],
-              ["relation", "关系列表"],
-            ] as const
-          ).map(([v, label]) => (
+      {view === "involved" ? (
+        <div role="group" aria-label="参与关系" className="mt-2 flex flex-wrap gap-1.5">
+          {(Object.entries(INVOLVED_TAGS) as [InvolvedTag, string][]).map(([key, label]) => (
             <button
-              key={v}
+              key={key}
               type="button"
-              aria-pressed={view === v}
-              onClick={() => setView(v)}
+              aria-pressed={tag === key}
+              onClick={() => change({ tag: key === "handled" ? undefined : key })}
               className={cn(
-                "rounded-full px-3 py-1 text-[12px] font-medium transition-colors",
-                view === v ? "bg-gray-soft text-foreground" : "text-muted-foreground",
+                "min-h-8 rounded-full border px-2.5 text-[12px] font-medium transition-colors",
+                tag === key ? "border-blue-2 bg-blue-soft text-blue-2" : "border-transparent bg-card text-muted-foreground",
+              )}
+            >
+              {label} {visible.filter((t) => matchesTag(t, key, account)).length}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      <TaskFilters search={search} view={view} visible={visible} onChange={change} />
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="inline-flex rounded-full bg-card p-0.5" role="group" aria-label="列表视图">
+          {([["flat", "普通列表"], ["relation", "关系列表"]] as const).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={layout === value}
+              onClick={() => change({ layout: value })}
+              className={cn(
+                "min-h-8 rounded-full px-3 text-[12px] font-medium transition-colors",
+                layout === value ? "bg-gray-soft text-foreground" : "text-muted-foreground",
               )}
             >
               {label}
             </button>
           ))}
         </div>
-        {view === "relation" ? (
+        {layout === "relation" ? (
           <div className="ml-auto flex gap-1">
-            <button
-              type="button"
-              onClick={() => setCollapsed(new Set())}
-              className="rounded-full bg-card px-3 py-1 text-[12px] text-muted-foreground"
-            >
+            <button type="button" onClick={() => setCollapsed(new Set())} className="min-h-8 rounded-full bg-card px-3 text-[12px] text-muted-foreground">
               全部展开
             </button>
-            <button
-              type="button"
-              onClick={() => setCollapsed(new Set(allParents))}
-              className="rounded-full bg-card px-3 py-1 text-[12px] text-muted-foreground"
-            >
+            <button type="button" onClick={() => setCollapsed(parentIds(visible))} className="min-h-8 rounded-full bg-card px-3 text-[12px] text-muted-foreground">
               全部折叠
             </button>
           </div>
         ) : null}
       </div>
 
-      {view === "relation" ? (
-        <>
-          <p className="mt-2 text-[11.5px] text-muted-foreground">
-            当前按工单关系组织：缩进表示归属，↓ 表示前置 → 后置。
-          </p>
-          <RelationList
-            rows={rows}
-            collapsed={collapsed}
-            onToggle={(id) => setCollapsed((c) => toggleIn(c, id))}
-            followed={followed}
-            onFollow={(id) => setFollowed((f) => toggleIn(f, id))}
-          />
-        </>
-      ) : filter === "待我处理" ? (
-        <Timeline items={list} cardExtras={flatExtras} />
+      <p className="mt-2 text-[11.5px] text-muted-foreground" aria-live="polite">
+        {now === null ? "正在加载工单…" : `共 ${items.length} 张工单`}
+        {layout === "relation" ? "。按工单关系组织：缩进表示归属，↓ 表示前置 → 后置。" : ""}
+      </p>
+
+      {now !== null && items.length === 0 ? (
+        <div className="surface-card mt-3 px-4 py-10 text-center text-[12.5px] text-muted-foreground">
+          <p>没有符合条件的工单</p>
+          {hasConditions ? (
+            <Button size="sm" variant="outline" className="mt-3" onClick={() => change({ ...clearFilters, q: undefined })}>清除搜索和筛选</Button>
+          ) : null}
+        </div>
+      ) : layout === "relation" ? (
+        <RelationList
+          rows={rows}
+          collapsed={collapsed}
+          onToggle={(id) => setCollapsed((current) => toggleIn(current, id))}
+          followed={followed}
+          onFollow={onFollow}
+          overdue={overdue}
+          awaitingReview={awaitingReview}
+        />
       ) : (
-        <div className="mt-3 space-y-3">
-          {list.map((t) => (
-            <TicketCard key={t.id} t={t} {...flatExtras(t)} />
+        <div className="mt-4 space-y-4">
+          {pageItems.map((t) => (
+            <TicketCard
+              key={t.id}
+              t={t}
+              dep={refs.get(t.id)}
+              followed={followed.has(t.id)}
+              onFollow={() => onFollow(t.id)}
+              overdue={overdue.has(t.id)}
+              awaitingReview={awaitingReview.has(t.id)}
+            />
           ))}
         </div>
       )}
+
+      {pages.length > 1 ? (
+        <nav aria-label="分页" className="mt-4 flex items-center justify-center gap-3 text-[12px]">
+          <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => turnPage(page - 1)}>上一页</Button>
+          <span className="tabular-nums text-muted-foreground">第 {page} / {pages.length} 页</span>
+          <Button size="sm" variant="outline" disabled={page >= pages.length} onClick={() => turnPage(page + 1)}>下一页</Button>
+        </nav>
+      ) : null}
     </PageShell>
   );
 }

@@ -97,10 +97,14 @@ export function orderSiblings(siblings: Ticket[]): Ticket[] {
   return out;
 }
 
-/** 关系列表：缩进表达父子，相邻同级的依赖用小箭头，其余用顶部引用 */
-export function buildRelationRows(all: Ticket[], visibleList: Ticket[], collapsed: Set<string>): RelationRow[] {
+/**
+ * 关系列表：缩进表达父子，相邻同级的依赖用小箭头，其余用顶部引用。
+ * linkable：分页时传入完整结果，指向其他页的依赖仍可点击。
+ */
+export function buildRelationRows(all: Ticket[], visibleList: Ticket[], collapsed: Set<string>, linkable = visibleList): RelationRow[] {
   const map = new Map(all.map((t) => [t.id, t]));
   const visible = new Set(visibleList.map((t) => t.id));
+  const linkIds = new Set(linkable.map((t) => t.id));
   const succ = successorMap(all);
   const children = new Map<string, Ticket[]>();
   const roots: Ticket[] = [];
@@ -133,7 +137,7 @@ export function buildRelationRows(all: Ticket[], visibleList: Ticket[], collapse
   return rows.map((r, i) => ({
     ...r,
     arrowFromPrev: arrows[i] ?? false,
-    ref: buildRef(r.ticket, map, visible, succ, arrowed),
+    ref: buildRef(r.ticket, map, linkIds, succ, arrowed),
   }));
 }
 

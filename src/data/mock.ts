@@ -4,7 +4,7 @@ export type Ticket = {
   id: string;
   no: string;
   title: string;
-  kind: "需求" | "问题" | "功能" | "支持";
+  kind: "需求" | "问题" | "功能" | "支持" | "版本" | "缺陷" | "基线缺陷";
   priority: "低" | "中" | "高" | "紧急";
   status: "新建" | "待处理" | "处理中" | "进行中" | "已解决" | "已关闭" | "已取消";
   project: string;
@@ -378,6 +378,9 @@ export const kindTone: Record<Ticket["kind"], Tone> = {
   问题: "gray",
   功能: "blue-deep",
   支持: "muted",
+  版本: "blue-deep",
+  缺陷: "gray",
+  基线缺陷: "gray",
 };
 
 export const priorityTone: Record<Ticket["priority"], Tone> = {

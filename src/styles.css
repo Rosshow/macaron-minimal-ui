@@ -47,6 +47,7 @@
   --color-mint-soft: var(--mint-soft);
   --color-sky: var(--sky);
   --color-sky-soft: var(--sky-soft);
+  --color-overdue: var(--overdue);
   --color-rose: var(--rose);
   --color-rose-soft: var(--rose-soft);
   --color-butter: var(--butter);
@@ -130,6 +131,7 @@
   --mint-soft: oklch(0.965 0.022 228);
   --sky: oklch(0.60 0.085 232);
   --sky-soft: oklch(0.96 0.018 230);
+  --overdue: oklch(0.58 0.22 27);
   --rose: oklch(0.45 0.012 215);
   --rose-soft: oklch(0.93 0.004 215);
   --butter: oklch(0.83 0.06 185);
@@ -208,6 +210,7 @@
   --mint-soft: oklch(0.32 0.04 189);
   --sky: oklch(0.72 0.08 196);
   --sky-soft: oklch(0.31 0.032 196);
+  --overdue: oklch(0.68 0.2 25);
   --rose: oklch(0.78 0.008 215);
   --rose-soft: oklch(0.3 0.004 215);
   --butter: oklch(0.85 0.055 185);
@@ -244,6 +247,20 @@
   border-radius: var(--radius-2xl);
   box-shadow: var(--shadow-soft);
   border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+/* 到期工单：边框每秒闪一次红光；减少动态效果时为静态红边框 */
+@keyframes overdue-flash {
+  0%, 100% { outline-color: var(--overdue); box-shadow: 0 0 16px 2px color-mix(in oklab, var(--overdue) 50%, transparent); }
+  50% { outline-color: color-mix(in oklab, var(--overdue) 20%, transparent); box-shadow: 0 0 0 0 transparent; }
+}
+@utility overdue-card {
+  outline: 2px solid var(--overdue);
+  outline-offset: -1px;
+  animation: overdue-flash 1s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 @utility glass-bar {
