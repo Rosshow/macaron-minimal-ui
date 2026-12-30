@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const inputSchema = z.object({
   text: z.string().min(1).max(120000),
@@ -17,8 +18,12 @@ export type ImportedItem = {
 
 /** 让 AI 从导入文件的文本中识别「节点 → 内容」，并尽量匹配已有节点。 */
 export const analyzeImportText = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((data) => inputSchema.parse(data))
-  .handler(async ({ data }): Promise<ImportedItem[]> => {
+  .handler(async ({ data, context }): Promise<ImportedItem[]> => {
+    const { data: isMember, error: accessError } = await context.supabase.rpc("is_team_member", { _user_id: context.userId });
+    if (accessError || !isMember) throw new Error("仅团队成员可以使用文件导入");
+
     const key = process.env["LOVABLE_API_KEY"];
     if (!key) throw new Error("AI 服务未配置");
 

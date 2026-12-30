@@ -21,6 +21,7 @@ import { Route as PermissionsRouteImport } from './routes/permissions'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as RolesRouteImport } from './routes/roles'
 import { Route as TasksRouteImport } from './routes/tasks'
+import { Route as TeamRouteImport } from './routes/team'
 import { Route as UserTransferRouteImport } from './routes/user-transfer'
 import { Route as UsersRouteImport } from './routes/users'
 import { Route as UspRouteImport } from './routes/usp'
@@ -92,6 +93,11 @@ const TasksRoute = TasksRouteImport.update({
   path: '/tasks',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TeamRoute = TeamRouteImport.update({
+  id: '/team',
+  path: '/team',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UserTransferRoute = UserTransferRouteImport.update({
   id: '/user-transfer',
   path: '/user-transfer',
@@ -156,6 +162,7 @@ export interface FileRoutesByFullPath {
   '/reports': typeof ReportsRoute
   '/roles': typeof RolesRoute
   '/tasks': typeof TasksRoute
+  '/team': typeof TeamRoute
   '/user-transfer': typeof UserTransferRoute
   '/users': typeof UsersRoute
   '/usp': typeof UspRoute
@@ -180,6 +187,7 @@ export interface FileRoutesByTo {
   '/reports': typeof ReportsRoute
   '/roles': typeof RolesRoute
   '/tasks': typeof TasksRoute
+  '/team': typeof TeamRoute
   '/user-transfer': typeof UserTransferRoute
   '/users': typeof UsersRoute
   '/usp': typeof UspRoute
@@ -205,6 +213,7 @@ export interface FileRoutesById {
   '/reports': typeof ReportsRoute
   '/roles': typeof RolesRoute
   '/tasks': typeof TasksRoute
+  '/team': typeof TeamRoute
   '/user-transfer': typeof UserTransferRoute
   '/users': typeof UsersRoute
   '/usp': typeof UspRoute
@@ -231,6 +240,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/roles'
     | '/tasks'
+    | '/team'
     | '/user-transfer'
     | '/users'
     | '/usp'
@@ -255,6 +265,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/roles'
     | '/tasks'
+    | '/team'
     | '/user-transfer'
     | '/users'
     | '/usp'
@@ -279,6 +290,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/roles'
     | '/tasks'
+    | '/team'
     | '/user-transfer'
     | '/users'
     | '/usp'
@@ -304,6 +316,7 @@ export interface RootRouteChildren {
   ReportsRoute: typeof ReportsRoute
   RolesRoute: typeof RolesRoute
   TasksRoute: typeof TasksRoute
+  TeamRoute: typeof TeamRoute
   UserTransferRoute: typeof UserTransferRoute
   UsersRoute: typeof UsersRoute
   UspRoute: typeof UspRoute
@@ -402,6 +415,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TasksRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/team': {
+      id: '/team'
+      path: '/team'
+      fullPath: '/team'
+      preLoaderRoute: typeof TeamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/user-transfer': {
       id: '/user-transfer'
       path: '/user-transfer'
@@ -488,6 +508,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReportsRoute: ReportsRoute,
   RolesRoute: RolesRoute,
   TasksRoute: TasksRoute,
+  TeamRoute: TeamRoute,
   UserTransferRoute: UserTransferRoute,
   UsersRoute: UsersRoute,
   UspRoute: UspRoute,

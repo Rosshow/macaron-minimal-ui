@@ -3,13 +3,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, FileText, GitBranch, Minus, Pencil, Plus, RotateCcw, Sparkles } from "lucide-react";
 import { PageShell } from "@/components/Shell";
+import { TeamAccessNotice, useEditGate } from "@/components/TeamAccess";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
-import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
-import { branchTickets, normalizeBranchTicketIds, tipInsertPayload, tipSenderName } from "@/lib/usp-customization";
+import { branchTickets, normalizeBranchTicketIds, tipInsertPayload } from "@/lib/usp-customization";
 import topology from "@/assets/usp-topology.png.asset.json";
 import { listVersions } from "@/lib/usp-version";
 import { projectDetail, projects } from "@/data/mock";
@@ -217,6 +216,7 @@ function TicketBindingPicker({ ids, onChange }: { ids: string[]; onChange: (ids:
 
 function VersionBranches({ version }: { version: string }) {
   const qc = useQueryClient();
+  const gate = useEditGate();
   const [branchId, setBranchId] = useState("");
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
@@ -307,7 +307,7 @@ function VersionBranches({ version }: { version: string }) {
               size="sm"
               variant="secondary"
               className="gap-1.5"
-              onClick={() => { setCollapsed(false); setAdding(true); create.reset(); }}
+              onClick={() => gate.run(() => { setCollapsed(false); setAdding(true); create.reset(); })}
             >
               <Plus className="size-3.5" />新增分支
             </Button>
@@ -325,6 +325,7 @@ function VersionBranches({ version }: { version: string }) {
         </div>
       }
     >
+      {gate.dialog}
       {collapsed ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
           <span className="text-muted-foreground">固定版本 <span className="font-semibold text-foreground">v{version}</span></span>
@@ -367,7 +368,7 @@ function VersionBranches({ version }: { version: string }) {
           </div>
           <div className="mt-3 flex items-center justify-between gap-2">
             <span className="text-muted-foreground">来源工单（{selected.ticket_ids.length}）</span>
-            {!editingBindings && <Button size="sm" variant="ghost" className="h-7 gap-1 px-2" onClick={() => { setBindingIds(selected.ticket_ids); setEditingBindings(true); saveBindings.reset(); }}><Pencil className="size-3" />绑定工单</Button>}
+            {!editingBindings && <Button size="sm" variant="ghost" className="h-7 gap-1 px-2" onClick={() => gate.run(() => { setBindingIds(selected.ticket_ids); setEditingBindings(true); saveBindings.reset(); })}><Pencil className="size-3" />绑定工单</Button>}
           </div>
           {editingBindings ? (
             <>
@@ -432,9 +433,10 @@ function VersionBranches({ version }: { version: string }) {
   );
 }
 
-function useVersionRows<T>(table: "usp_version_notes" | "usp_version_members", version: string) {
+function useVersionRows<T>(table: "usp_version_notes" | "usp_version_members", version: string, enabled: boolean) {
   return useQuery({
     queryKey: [table, version],
+    enabled,
     queryFn: async () => {
       const { data, error } = await supabase.from(table).select("*").eq("version", version).order("created_at").limit(200);
       if (error) throw error;
@@ -445,24 +447,8 @@ function useVersionRows<T>(table: "usp_version_notes" | "usp_version_members", v
 
 function ReleaseCard({ version }: { version: string }) {
   const qc = useQueryClient();
-  const currentUser = useQuery({
-    queryKey: ["usp-tip-current-user"],
-    queryFn: async () => {
-      const { data } = await supabase.auth.getUser();
-      return data.user;
-    },
-    retry: false,
-    staleTime: 0,
-  });
-  const author = currentUser.data ? tipSenderName(currentUser.data) : "未登录";
-  const signIn = useMutation({
-    mutationFn: async (provider: "google" | "lovable") => {
-      const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: `${window.location.origin}/usp` });
-      if (result.error) throw new Error("登录失败，请重试");
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["usp-tip-current-user"] }),
-  });
-  const notes = useVersionRows<{ id: string; content: string; author: string; module: string }>("usp_version_notes", version);
+  const gate = useEditGate();
+  const notes = useVersionRows<{ id: string; content: string; author: string; module: string }>("usp_version_notes", version, gate.access.canEdit);
   const release = useQuery({
     queryKey: ["usp_version_release", version],
     queryFn: async () => {
@@ -502,6 +488,7 @@ function ReleaseCard({ version }: { version: string }) {
   });
   return (
     <Card title="Release 与版本 tip">
+      {gate.dialog}
       <div className="grid gap-3 md:grid-cols-2">
         <div className="rounded-xl border border-border/70 p-3">
           <div className="flex items-center justify-between gap-2">
@@ -512,7 +499,7 @@ function ReleaseCard({ version }: { version: string }) {
               )}
             </div>
             {!editing && (
-              <Button size="sm" variant="ghost" className="h-7 gap-1 px-2 text-[12px]" onClick={startEdit}>
+              <Button size="sm" variant="ghost" className="h-7 gap-1 px-2 text-[12px]" onClick={() => gate.run(startEdit)}>
                 <Pencil className="size-3.5" />编辑
               </Button>
             )}
@@ -541,6 +528,8 @@ function ReleaseCard({ version }: { version: string }) {
         </div>
         <div className="rounded-xl border border-border/70 p-3">
           <div className="text-[12px] font-semibold">版本 tip</div>
+          {!gate.access.canEdit ? <TeamAccessNotice message="版本 tip 仅团队成员可见，登录后可查看和发送。" /> : (
+          <>
           <ul className="mt-2 space-y-1.5 text-[12px] leading-5">
             {(notes.data ?? []).map((n) => <li key={n.id} className="rounded-lg bg-secondary/60 px-2 py-1.5">
                 <div>{n.content}</div>
@@ -555,23 +544,15 @@ function ReleaseCard({ version }: { version: string }) {
             <select aria-label="负责模块" value={tipModule} onChange={(e) => setTipModule(e.target.value)} className="h-9 rounded-lg border border-border bg-card px-2 text-[12.5px]">
               {uspModules2.map((m) => <option key={m}>{m}</option>)}
             </select>
-            <span className="min-w-0 break-all text-[12px] text-muted-foreground">发送人：<span aria-label="当前 tip 发送人" className="text-foreground">{currentUser.isPending ? "确认中…" : author}</span></span>
+            <span className="min-w-0 break-all text-[12px] text-muted-foreground">发送人：<span aria-label="当前 tip 发送人" className="text-foreground">{gate.access.name}</span></span>
           </div>
-          {!currentUser.isPending && !currentUser.data && (
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" disabled={signIn.isPending} onClick={() => signIn.mutate("lovable")}><LovableMark />使用 Lovable 继续</Button>
-              <Button size="sm" variant="outline" disabled={signIn.isPending} onClick={() => signIn.mutate("google")}>
-                <svg aria-hidden="true" className="size-[18px]" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
-                使用 Google 继续
-              </Button>
-            </div>
-          )}
-          {signIn.isError && <p className="mt-2 text-[11px] text-rose">登录失败，请重试</p>}
           {add.isError && <p className="mt-2 text-[11px] text-rose">发送失败，请确认已登录后重试</p>}
           <div className="mt-2 flex gap-2">
             <input value={text} onChange={(e) => setText(e.target.value)} placeholder="写一条版本 tip…" className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-2 text-[12.5px]" />
-            <Button size="sm" disabled={!text.trim() || !currentUser.data || add.isPending} onClick={() => add.mutate()}>添加</Button>
+            <Button size="sm" disabled={!text.trim() || add.isPending} onClick={() => add.mutate()}>添加</Button>
           </div>
+          </>
+          )}
         </div>
       </div>
     </Card>
@@ -636,7 +617,8 @@ function ProgressCard() {
 
 function MembersCard({ version }: { version: string }) {
   const qc = useQueryClient();
-  const members = useVersionRows<{ id: string; role: string; name: string; module: string }>("usp_version_members", version);
+  const gate = useEditGate();
+  const members = useVersionRows<{ id: string; role: string; name: string; module: string }>("usp_version_members", version, gate.access.canEdit);
   const [editing, setEditing] = useState(false);
   const [role, setRole] = useState<string>(uspMemberRoles[0]);
   const [name, setName] = useState("");
@@ -659,8 +641,10 @@ function MembersCard({ version }: { version: string }) {
   return (
     <Card
       title="版本参与人员"
-      action={<Button size="sm" variant="secondary" className="gap-1.5" onClick={() => setEditing((e) => !e)}><Pencil className="size-3.5" />{editing ? "完成" : "编辑"}</Button>}
+      action={<Button size="sm" variant="secondary" className="gap-1.5" onClick={() => gate.run(() => setEditing((e) => !e))}><Pencil className="size-3.5" />{editing ? "完成" : "编辑"}</Button>}
     >
+      {gate.dialog}
+      {!gate.access.canEdit ? <TeamAccessNotice message="参与人员名单仅团队成员可见，请先登录。" /> : (
       <div className="space-y-2">
         {uspMemberRoles.map((r) => {
           const people = (members.data ?? []).filter((m) => m.role === r);
@@ -673,7 +657,7 @@ function MembersCard({ version }: { version: string }) {
                   <span key={p.id} className="inline-flex items-center gap-1 rounded-full bg-blue-soft px-2 py-0.5 text-blue-2">
                     {p.module && <span className="rounded bg-card px-1 text-[10.5px] text-muted-foreground">{p.module}</span>}
                     {p.name}
-                    {editing && <button aria-label={`移除${p.name}`} onClick={() => remove.mutate(p.id)}>×</button>}
+                    {editing && gate.access.canEdit && <button aria-label={`移除${p.name}`} onClick={() => remove.mutate(p.id)}>×</button>}
                   </span>
                 ))}
               </div>
@@ -681,7 +665,8 @@ function MembersCard({ version }: { version: string }) {
           );
         })}
       </div>
-      {editing && (
+      )}
+      {editing && gate.access.canEdit && (
         <div className="mt-3 flex flex-wrap gap-2">
           <select aria-label="角色" value={role} onChange={(e) => setRole(e.target.value)} className="h-9 rounded-lg border border-border bg-card px-2 text-[12.5px]">
             {uspMemberRoles.map((r) => <option key={r}>{r}</option>)}

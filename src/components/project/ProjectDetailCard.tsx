@@ -5,7 +5,9 @@ import { useServerFn } from "@tanstack/react-start";
 import { ChevronDown, ChevronUp, Download, FileText, Image as ImageIcon, Pencil, Star } from "lucide-react";
 import { toast } from "sonner";
 import { TagWarningBadge } from "@/components/TagWarningBadge";
+import { TeamAccessNotice } from "@/components/TeamAccess";
 import { Button } from "@/components/ui/button";
+import { useTeamAccess } from "@/hooks/use-team-access";
 import { supabase } from "@/integrations/supabase/client";
 import { getNodeMarks, getProjectNodes, toggleNodeMark, type ProjectNode } from "@/lib/project-tree.functions";
 import { computeTagCompleteness } from "@/lib/node-completeness";
@@ -49,6 +51,7 @@ function formatSize(size: number) {
 
 /** 「项目详细信息」卡片：Markdown 文档式浏览态。 */
 export function ProjectDetailCard({ projectCode }: { projectCode: string }) {
+  const { canEdit } = useTeamAccess();
   const getNodes = useServerFn(getProjectNodes);
   const getMarks = useServerFn(getNodeMarks);
   const toggleMarkFn = useServerFn(toggleNodeMark);
@@ -66,13 +69,13 @@ export function ProjectDetailCard({ projectCode }: { projectCode: string }) {
   const { data: nodes = [], isPending } = useQuery({
     queryKey: ["project-nodes", projectCode],
     queryFn: () => getNodes({ data: { projectCode: projectCode! } }),
-    enabled: Boolean(projectCode),
+    enabled: Boolean(projectCode) && canEdit,
   });
 
   const { data: marks = [] } = useQuery({
     queryKey: ["project-node-marks", projectCode],
     queryFn: () => getMarks({ data: { projectCode: projectCode! } }),
-    enabled: Boolean(projectCode),
+    enabled: Boolean(projectCode) && canEdit,
   });
   const markedSet = useMemo(() => new Set(marks), [marks]);
   const toggleMark = useMutation({
@@ -108,6 +111,15 @@ export function ProjectDetailCard({ projectCode }: { projectCode: string }) {
     next.has(id) ? next.delete(id) : next.add(id);
     return next;
   });
+
+  if (!canEdit) {
+    return (
+      <section className="surface-card overflow-hidden p-4">
+        <h2 className="border-b border-border/70 pb-2.5 text-[14px] font-semibold">项目信息管理</h2>
+        <div className="mt-2"><TeamAccessNotice message="项目信息仅团队成员可见，请先登录。" /></div>
+      </section>
+    );
+  }
 
   return (
     <section className="surface-card overflow-hidden p-4">

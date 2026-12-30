@@ -13,6 +13,8 @@ import { useEffect, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { TEAM_ACCESS_KEY } from "@/hooks/use-team-access";
+import { supabase } from "@/integrations/supabase/client";
 
 function NotFoundComponent() {
   return (
@@ -123,6 +125,22 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
+      if (event !== "SIGNED_OUT") {
+        void queryClient.invalidateQueries();
+        return;
+      }
+      // 退出后立即清掉成员专属数据，换账号时不会看到上一个人的缓存
+      void queryClient.resetQueries({ queryKey: TEAM_ACCESS_KEY });
+      queryClient.removeQueries({
+        predicate: ({ queryKey }) => /^(project-|team-members$|usp_version_(notes|members)$)/.test(String(queryKey[0])),
+      });
+    });
+    return () => data.subscription.unsubscribe();
+  }, [queryClient]);
 
   return (
     <QueryClientProvider client={queryClient}>

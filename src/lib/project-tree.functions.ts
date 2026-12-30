@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database, Json } from "@/integrations/supabase/types";
 
 export type ProjectNode = Database["public"]["Tables"]["project_nodes"]["Row"];
@@ -28,28 +29,11 @@ export function valueToText(value: unknown, contentType: string): string {
   return typeof value === "string" ? value : "";
 }
 
-function publicClient() {
-  const url = process.env["SUPABASE_URL"]!;
-  const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
-  return createClient<Database>(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: {
-      fetch: (input, init) => {
-        const headers = new Headers(init?.headers);
-        if (key.startsWith("sb_") && headers.get("Authorization") === `Bearer ${key}`) {
-          headers.delete("Authorization");
-        }
-        headers.set("apikey", key);
-        return fetch(input, { ...init, headers });
-      },
-    },
-  });
-}
-
 export const getProjectNodes = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((data) => z.object({ projectCode: z.string().min(1) }).parse(data))
-  .handler(async ({ data }) => {
-    const { data: rows, error } = await publicClient()
+  .handler(async ({ data, context }) => {
+    const { data: rows, error } = await context.supabase
       .from("project_nodes")
       .select("*")
       .eq("project_code", data.projectCode)
@@ -60,9 +44,10 @@ export const getProjectNodes = createServerFn({ method: "GET" })
 
 /** 标注集合：某项目下所有被标注（重点关注）的节点 id。 */
 export const getNodeMarks = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((data) => z.object({ projectCode: z.string().min(1) }).parse(data))
-  .handler(async ({ data }) => {
-    const { data: rows, error } = await publicClient()
+  .handler(async ({ data, context }) => {
+    const { data: rows, error } = await context.supabase
       .from("project_node_marks")
       .select("node_id")
       .eq("project_code", data.projectCode);
@@ -72,6 +57,7 @@ export const getNodeMarks = createServerFn({ method: "GET" })
 
 /** 切换某节点的重点关注标注（所有人共享）。 */
 export const toggleNodeMark = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((data) =>
     z.object({
       nodeId: z.string().uuid(),
@@ -79,8 +65,8 @@ export const toggleNodeMark = createServerFn({ method: "POST" })
       operator: z.string().max(40).optional(),
     }).parse(data),
   )
-  .handler(async ({ data }) => {
-    const client = publicClient();
+  .handler(async ({ data, context }) => {
+    const client = context.supabase;
     const { data: existing } = await client
       .from("project_node_marks")
       .select("id")
@@ -102,9 +88,10 @@ export const toggleNodeMark = createServerFn({ method: "POST" })
 
 /** 关注节点变动：某项目下被标注节点的最近内容变动。 */
 export const getMarkedNodeChanges = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((data) => z.object({ projectCode: z.string().min(1) }).parse(data))
-  .handler(async ({ data }) => {
-    const { data: rows, error } = await publicClient()
+  .handler(async ({ data, context }) => {
+    const { data: rows, error } = await context.supabase
       .from("project_node_changes")
       .select("*")
       .eq("project_code", data.projectCode)
@@ -115,6 +102,7 @@ export const getMarkedNodeChanges = createServerFn({ method: "GET" })
   });
 
 export const createProjectNode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((data) =>
     z.object({
       projectCode: z.string().min(1),
@@ -123,8 +111,8 @@ export const createProjectNode = createServerFn({ method: "POST" })
       sortOrder: z.number().int(),
     }).parse(data),
   )
-  .handler(async ({ data }) => {
-    const { data: row, error } = await publicClient()
+  .handler(async ({ data, context }) => {
+    const { data: row, error } = await context.supabase
       .from("project_nodes")
       .insert({
         project_code: data.projectCode,
@@ -139,6 +127,7 @@ export const createProjectNode = createServerFn({ method: "POST" })
   });
 
 export const updateProjectNode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((data) =>
     z.object({
       id: z.string().uuid(),
@@ -150,8 +139,8 @@ export const updateProjectNode = createServerFn({ method: "POST" })
       operator: z.string().max(40).optional(),
     }).parse(data),
   )
-  .handler(async ({ data }) => {
-    const client = publicClient();
+  .handler(async ({ data, context }) => {
+    const client = context.supabase;
     const { data: before } = await client
       .from("project_nodes")
       .select("id, project_code, title, value, content_type, parent_id")
@@ -196,7 +185,7 @@ type BeforeNode = {
 
 /** 若节点被标注且内容文本有变化，记录一条变动（供项目动态展示）。 */
 async function recordMarkedChange(
-  client: ReturnType<typeof publicClient>,
+  client: SupabaseClient<Database>,
   input: {
     node: BeforeNode;
     newValue: unknown;
@@ -244,9 +233,10 @@ async function recordMarkedChange(
 }
 
 export const deleteProjectNode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((data) => z.object({ id: z.string().uuid() }).parse(data))
-  .handler(async ({ data }) => {
-    const { error } = await publicClient().from("project_nodes").delete().eq("id", data.id);
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase.from("project_nodes").delete().eq("id", data.id);
     if (error) throw new Error("节点删除失败");
     return { id: data.id };
   });

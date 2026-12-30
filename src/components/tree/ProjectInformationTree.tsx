@@ -32,6 +32,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { NodeImportDialog } from "@/components/tree/NodeImportDialog";
+import { TeamAccessNotice } from "@/components/TeamAccess";
+import { useTeamAccess } from "@/hooks/use-team-access";
 import { supabase } from "@/integrations/supabase/client";
 import { nodeEditHistory } from "@/data/mock";
 import { computeTagCompleteness } from "@/lib/node-completeness";
@@ -85,6 +87,7 @@ export function ProjectInformationTree({
   projectCode: string;
   projectName: string;
 }) {
+  const { canEdit } = useTeamAccess();
   const queryClient = useQueryClient();
   const getNodes = useServerFn(getProjectNodes);
   const createNode = useServerFn(createProjectNode);
@@ -103,6 +106,7 @@ export function ProjectInformationTree({
   const { data: nodes = [], isPending } = useQuery({
     queryKey,
     queryFn: () => getNodes({ data: { projectCode } }),
+    enabled: canEdit,
   });
 
   useEffect(() => localStorage.setItem(collapsedKey, JSON.stringify([...collapsed])), [collapsed, collapsedKey]);
@@ -193,6 +197,7 @@ export function ProjectInformationTree({
     saveNode(dragged.id, { parentId, sortOrder });
   }
 
+  if (!canEdit) return <section className="surface-card p-4"><TeamAccessNotice message="项目信息仅团队成员可以查看和编辑，请先登录。" /></section>;
   if (isPending) return <div className="py-16 text-center text-sm text-muted-foreground">正在加载项目信息…</div>;
 
   return (
@@ -436,7 +441,8 @@ function FileContent({ node, onSave }: { node: ProjectNode; onSave: TreeRowProps
   async function removeFile() {
     if (!file) return;
     if (!window.confirm(`删除${node.content_type === "image" ? "图片" : "文件"}“${file.name}”？`)) return;
-    await supabase.storage.from("project-files").remove([file.path]);
+    const { error } = await supabase.storage.from("project-files").remove([file.path]);
+    if (error) { toast.error("删除失败"); return; }
     setPreview(null);
     if (inputRef.current) inputRef.current.value = "";
     onSave(node.id, { value: {} });

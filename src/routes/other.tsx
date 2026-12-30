@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Users, Tags, KeyRound, UserCog, Shuffle, ScrollText } from "lucide-react";
+import { Users, Tags, KeyRound, UserCog, Shuffle, ScrollText, ShieldCheck } from "lucide-react";
 import { PageShell } from "@/components/Shell";
 import { toast } from "sonner";
 
@@ -18,6 +18,7 @@ export const Route = createFileRoute("/other")({
 });
 
 const items = [
+  { label: "团队成员", desc: "登录账号、查看与编辑权限", icon: ShieldCheck, tone: "blue-1" },
   { label: "用户管理", desc: "用户账号 CRUD、派单画像", icon: Users, tone: "blue-1" },
   { label: "角色管理", desc: "角色定义、权限绑定", icon: Tags, tone: "blue-2" },
   { label: "权限管理", desc: "权限项定义、分配", icon: KeyRound, tone: "blue-3" },
@@ -36,7 +37,9 @@ function Other() {
             key={label}
             type="button"
             onClick={() =>
-              label === "用户管理"
+              label === "团队成员"
+                ? navigate({ to: "/team" })
+                : label === "用户管理"
                 ? navigate({ to: "/users" })
                 : label === "角色管理"
                   ? navigate({ to: "/roles" })

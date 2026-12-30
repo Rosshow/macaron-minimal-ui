@@ -1,17 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { GitBranch, History, Star } from "lucide-react";
+import { useTeamAccess } from "@/hooks/use-team-access";
 import { getMarkedNodeChanges } from "@/lib/project-tree.functions";
 import { projectKeyChanges, projectTicketMonthly, projectVersionChanges } from "@/data/mock";
 
 export function ProjectActivityCard({ projectCode }: { projectCode: string }) {
   const getChanges = useServerFn(getMarkedNodeChanges);
+  const { canEdit, isPending: accessPending } = useTeamAccess();
   const max = Math.max(...projectTicketMonthly.map((item) => item.value), 1);
 
   const { data: markedChanges = [] } = useQuery({
     queryKey: ["project-node-changes", projectCode],
     queryFn: () => getChanges({ data: { projectCode: projectCode! } }),
-    enabled: Boolean(projectCode),
+    enabled: Boolean(projectCode) && canEdit,
   });
 
   return (
@@ -38,7 +40,11 @@ export function ProjectActivityCard({ projectCode }: { projectCode: string }) {
         <Star className="size-3.5 text-blue-2" />关注节点变动
       </div>
       <ul className="mt-2 space-y-1.5">
-        {markedChanges.length === 0 ? (
+        {!canEdit ? (
+          <li className="rounded-lg bg-secondary/60 px-2.5 py-2 text-[11.5px] text-muted-foreground">
+            {accessPending ? "正在确认登录状态…" : "登录团队成员账号后可查看。"}
+          </li>
+        ) : markedChanges.length === 0 ? (
           <li className="rounded-lg bg-secondary/60 px-2.5 py-2 text-[11.5px] text-muted-foreground">
             暂无变动。在「项目信息管理」中点末级节点标题旁的星标，即可关注该节点的后续变动。
           </li>

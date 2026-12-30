@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { AlertTriangle, FileText, X } from "lucide-react";
 import { TagWarningBadge } from "@/components/TagWarningBadge";
+import { TeamAccessNotice } from "@/components/TeamAccess";
+import { useTeamAccess } from "@/hooks/use-team-access";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -37,6 +39,7 @@ const selectClass =
   "h-10 w-full rounded-lg border border-border bg-card px-3 text-[13px] outline-none transition focus:border-primary";
 
 export function TicketCreateSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { canEdit } = useTeamAccess();
   const getNodes = useServerFn(getProjectNodes);
   const [kind, setKind] = useState(KINDS[0]!);
   const [title, setTitle] = useState("预处理警告是否可忽略咨询");
@@ -63,7 +66,7 @@ export function TicketCreateSheet({ open, onOpenChange }: { open: boolean; onOpe
   const { data: nodes = [], isPending } = useQuery({
     queryKey: ["project-nodes", projectCode],
     queryFn: () => getNodes({ data: { projectCode } }),
-    enabled: Boolean(projectCode),
+    enabled: Boolean(projectCode) && canEdit,
   });
 
   const roots = useMemo(() => nodes.filter((node) => node.parent_id === null), [nodes]);
@@ -194,6 +197,8 @@ export function TicketCreateSheet({ open, onOpenChange }: { open: boolean; onOpe
               </p>
               {!projectCode ? (
                 <p className="text-[11.5px] text-muted-foreground">请先在上方选择绑定项目</p>
+              ) : !canEdit ? (
+                <TeamAccessNotice message="项目背景信息仅团队成员可见，登录后可带入文档。" />
               ) : isPending ? (
                 <p className="text-[11.5px] text-muted-foreground">正在加载项目信息…</p>
               ) : roots.length === 0 ? (

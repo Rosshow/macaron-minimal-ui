@@ -1,11 +1,13 @@
 import asyncio, json
 from urllib.parse import urlsplit, parse_qs
+from lovable_playwright_defaults import signed_in_context
 from playwright.async_api import async_playwright, expect
+# 编辑需要登录：先运行 lovable auth-session --json --self
 
 async def main():
  async with async_playwright() as p:
   browser = await p.chromium.launch(headless=True)
-  context = await browser.new_context(viewport={"width":1280,"height":1800})
+  context = await signed_in_context(browser, viewport={"width":1280,"height":1800})
   errors=[]
   def attach(page):
    page.on('pageerror', lambda e: errors.append(str(e)))
@@ -23,6 +25,9 @@ async def main():
     writes.append(request.post_data_json)
     await route.fulfill(status=201, content_type='application/json', body='')
   await context.route('**/rest/v1/usp_version_release*', release_api)
+  async def team_api(route):
+   await route.fulfill(status=200, content_type='application/json', body=json.dumps([{'role':'member'}]))
+  await context.route('**/rest/v1/team_members*', team_api)
   page=await context.new_page()
   try:
    await page.goto('http://localhost:8080/usp',wait_until='domcontentloaded')
