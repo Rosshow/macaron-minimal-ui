@@ -94,7 +94,7 @@ function UspPage() {
           </div>
         </section>
         <VersionBranches key={version} version={version} />
-        <ReleaseCard version={version} />
+        <ReleaseCard key={version} version={version} />
         <ProgressCard />
         <Card title="版本文档">
           <div className="space-y-3">
